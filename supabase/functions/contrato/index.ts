@@ -24,6 +24,8 @@ const SCOPES = 'https://www.googleapis.com/auth/drive https://www.googleapis.com
 const DRIVE = 'https://www.googleapis.com/drive/v3/files'
 const DOCS = 'https://docs.googleapis.com/v1/documents'
 const PASTA = 'Contratos eCRM'
+const PIPE_ESIS = 'a465af9b-4756-47d0-9de5-8990ebe32f50' // funil eSIS
+const ESIS_MODELO = '1sLhcV734QXzgwXUoxs6RwkCE29ME1sYKKUd6iToAZls' // Modelo eCRM - Contrato de Licença de Uso eSIS (campos automáticos)
 
 type SA = { client_email: string; private_key: string; token_uri?: string }
 
@@ -189,7 +191,7 @@ Deno.serve(async (req) => {
   const b = await req.json().catch(() => ({}))
   // o negócio é lido com as permissões de quem pede
   const { data: deal } = await userClient.from('deals')
-    .select('id, title, seller_id, contrato_doc_id, contrato_url, contrato_status, contrato_autentique_id, sessao_registro, plat_sessao_id, seller:calendar_sellers(name, email)')
+    .select('id, title, pipeline_id, seller_id, contrato_doc_id, contrato_url, contrato_status, contrato_autentique_id, sessao_registro, plat_sessao_id, seller:calendar_sellers(name, email)')
     .eq('id', String(b.deal_id ?? '')).maybeSingle()
   if (!deal) return json({ ok: false, error: 'Negócio não encontrado.' })
   const d: any = deal
@@ -234,7 +236,7 @@ Deno.serve(async (req) => {
       const fd: any = full
       const { data: st } = await admin.from('org_settings').select('contract_signer_email').eq('id', 1).single()
       const signatario = String(st?.contract_signer_email || 'murilo@ascentria.com.br')
-      const produto = fd.pipeline_id === 'a465af9b-4756-47d0-9de5-8990ebe32f50' ? 'eSIS' : 'Mentoria Essência'
+      const produto = fd.pipeline_id === PIPE_ESIS ? 'eSIS' : 'Mentoria Essência'
       const nome = String(fd.contrato?.nome || fd.contact?.name || fd.title || 'Cliente').trim()
       const agora = new Date().toISOString()
 
@@ -314,6 +316,94 @@ Deno.serve(async (req) => {
     let sa: SA | null = null
     try { sa = raw ? JSON.parse(raw) : null } catch { sa = null }
     if (!sa?.client_email || !sa?.private_key) return json({ ok: false, error: 'A conta do Google ainda não foi conectada ao CRM.' })
+
+    // ---------- contrato do eSIS (licença de uso): mesmo fluxo da Mentoria, com o modelo próprio ----------
+    if (d.pipeline_id === PIPE_ESIS) {
+      const { data: st2 } = await admin.from('org_settings').select('contract_signer_email').eq('id', 1).single()
+      const x = b.dados ?? {}
+      const nome = txt(x.nome, 200)
+      if (!nome) return json({ ok: false, error: 'Informe o nome completo do cliente.' })
+      const mensal = String(x.plano || '').toLowerCase() === 'mensal'
+      const oficial = valorNum(x.valor_oficial), especial = valorNum(x.valor_especial)
+      const condicao = txt(x.condicao_pagamento, 1500).replace(/[.\s]+$/, '')
+      if (oficial == null || oficial <= 0) return json({ ok: false, error: 'Informe o valor oficial do plano.' })
+      if (!condicao) return json({ ok: false, error: 'Informe a condição de pagamento (ex.: 12 × R$ 150,00 no cartão de crédito).' })
+      const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10)
+      const dataIso = /^\d{4}-\d{2}-\d{2}$/.test(txt(x.data)) ? txt(x.data) : hoje
+      const clausula21 = mensal
+        ? '2.1. O presente contrato vigorará pelo prazo de 1 (um) mês, contado da data de liberação do acesso ao(à) CONTRATANTE, renovando-se automaticamente por iguais períodos mediante o pagamento da mensalidade.'
+        : '2.1. O presente contrato vigorará pelo prazo de 12 (doze) meses, contados da data de liberação do acesso ao(à) CONTRATANTE.'
+      const clausula22 = mensal
+        ? '2.2. Qualquer das partes poderá encerrar a renovação mediante comunicação por escrito com antecedência mínima de 7 (sete) dias do vencimento da próxima mensalidade, ressalvado o disposto na Cláusula 6.'
+        : '2.2. Ao final da vigência, a renovação poderá ser feita mediante novo acordo entre as partes, conforme os valores e condições vigentes à época.'
+      const c3: string[] = []
+      c3.push(`O valor oficial da licença ${mensal ? 'mensal' : 'anual'} do eSIS é de ${brl(oficial)} (${reaisExtenso(oficial)})${mensal ? ' por mês' : ''}.`)
+      if (especial != null && especial > 0 && especial < oficial) c3.push(`Por liberalidade da CONTRATADA, é concedido ao(à) CONTRATANTE o valor especial de ${brl(especial)} (${reaisExtenso(especial)}) ${mensal ? 'por mês' : 'pela licença anual'}.`)
+      c3.push(`As partes acordam a seguinte forma de pagamento: ${condicao}.`)
+      c3.push('O não pagamento de qualquer valor na forma acordada autoriza a CONTRATADA, após comunicação prévia ao(à) CONTRATANTE, a suspender o acesso ao sistema até a regularização, sem prejuízo do acesso aos dados para exportação previsto na Cláusula 8.')
+      const campos: Record<string, string> = {
+        NOME_COMPLETO: nome, CPF: txt(x.cpf, 30) || '—', REGISTRO: txt(x.registro, 60) || '—', ENDERECO: txt(x.endereco, 300) || '—',
+        EMAIL: txt(x.email, 200) || '—', TELEFONE: txt(x.telefone, 40) || '—',
+        CLAUSULA_2_1: clausula21, CLAUSULA_2_2: clausula22, CLAUSULA_3: c3.map((t, i) => `3.${i + 1}. ${t}`).join('\n'),
+        DATA_CONTRATO: dataExtenso(dataIso),
+      }
+      const { data: vendedoras } = await admin.from('calendar_sellers').select('email').eq('active', true)
+      const emails = (vendedoras ?? []).map((s: any) => String(s.email).toLowerCase())
+      const eu = String(me.email ?? '').toLowerCase()
+      const dono = emails.includes(eu) ? eu : (d.seller?.email ? String(d.seller.email).toLowerCase() : eu)
+      if (!dono.endsWith('@ascentria.com.br')) return json({ ok: false, error: 'Não sei em qual Drive criar o contrato (quem vende precisa ter e-mail @ascentria.com.br).' })
+      const tk = await googleToken(sa, dono)
+      const q = encodeURIComponent(`name='${PASTA}' and mimeType='application/vnd.google-apps.folder' and 'root' in parents and trashed=false`)
+      const achou = await g(tk, `${DRIVE}?q=${q}&fields=files(id)&pageSize=1`)
+      const pasta = achou.files?.[0]?.id ?? (await g(tk, `${DRIVE}?fields=id`, { method: 'POST', body: JSON.stringify({ name: PASTA, mimeType: 'application/vnd.google-apps.folder' }) })).id
+      const titulo = `Contrato eSIS - ${nome} - ${dataIso.split('-').reverse().join('/')}`
+      const copiar = () => g(tk, `${DRIVE}/${ESIS_MODELO}/copy?fields=id,webViewLink&supportsAllDrives=true`, { method: 'POST', body: JSON.stringify({ name: titulo, parents: [pasta] }) })
+      let doc: any
+      try { doc = await copiar() } catch (e) {
+        if ((e as any).status !== 404 && (e as any).status !== 403) throw e
+        const tkModelo = await googleToken(sa, String(st2?.contract_signer_email || 'murilo@ascentria.com.br'))
+        await g(tkModelo, `${DRIVE}/${ESIS_MODELO}/permissions?sendNotificationEmail=false&supportsAllDrives=true`, { method: 'POST', body: JSON.stringify({ type: 'user', role: 'reader', emailAddress: dono }) })
+        doc = await copiar()
+      }
+      await g(tk, `${DOCS}/${doc.id}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: Object.entries(campos).map(([k, v]) => ({ replaceAllText: { containsText: { text: `{{${k}}}`, matchCase: true }, replaceText: v } })) }) })
+      if (d.contrato_doc_id && d.contrato_status !== 'assinado' && d.contrato_doc_id !== doc.id) {
+        await g(tk, `${DRIVE}/${encodeURIComponent(d.contrato_doc_id)}?supportsAllDrives=true`, { method: 'PATCH', body: JSON.stringify({ trashed: true }) }).catch(() => null)
+      }
+      const url = doc.webViewLink || `https://docs.google.com/document/d/${doc.id}/edit`
+      const agora = new Date().toISOString()
+      const signatario = String(st2?.contract_signer_email || 'murilo@ascentria.com.br')
+      const patch: Record<string, unknown> = {
+        contrato: { ...x, nome, produto: 'eSIS', plano: mensal ? 'mensal' : 'anual', data: dataIso, dono },
+        contrato_doc_id: doc.id, contrato_url: url, contrato_status: 'gerado', contrato_gerado_em: agora, contrato_assinado_em: null,
+        contrato_autentique_id: null, contrato_assinaturas: null, contrato_pdf_url: null, contrato_arquivo_id: null, contrato_arquivo_url: null,
+      }
+      let envio: string | null = null, erroEnvio: string | null = null
+      const emailLead = txt(x.email, 200).toLowerCase()
+      if (autentiqueOn() && b.enviar !== false) {
+        try {
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailLead)) throw new Error('Informe um e-mail válido do cliente para a assinatura.')
+          if (d.contrato_autentique_id && d.contrato_status !== 'assinado') await apagarDocumento(d.contrato_autentique_id).catch(() => null)
+          const pdfRes = await fetch(`${DRIVE}/${doc.id}/export?mimeType=application/pdf`, { headers: { Authorization: `Bearer ${tk}` } })
+          if (!pdfRes.ok) throw new Error('Não consegui gerar o PDF do contrato (Google ' + pdfRes.status + ').')
+          const pdf = new Uint8Array(await pdfRes.arrayBuffer())
+          const criado = await criarDocumento(pdf, titulo, [
+            { email: signatario, name: 'Murilo Pedroso Alves' },
+            { email: emailLead, name: nome },
+          ], 'Olá! Segue o contrato de licença de uso do eSIS para assinatura eletrônica. Qualquer dúvida, é só responder pelo WhatsApp. — Ascentria')
+          const r = resumo(criado)
+          Object.assign(patch, { contrato_autentique_id: criado.id, contrato_status: 'enviado', contrato_assinaturas: r.assinaturas })
+          envio = criado.id
+        } catch (e) { erroEnvio = (e as Error).message }
+      }
+      const { error: uErr } = await userClient.from('deals').update(patch).eq('id', d.id)
+      if (uErr) return json({ ok: false, error: 'O contrato foi criado, mas não consegui salvar no card: ' + uErr.message, url })
+      await admin.from('activities').insert({
+        type: 'note', title: envio ? 'Contrato eSIS gerado e enviado para assinatura (Autentique)' : 'Contrato eSIS gerado',
+        description: `${titulo}\n${url}${envio ? `\nAssinam: ${signatario} e ${emailLead}` : ''}`,
+        deal_id: d.id, done: true, done_at: agora, created_by: user.id, assigned_to: user.id,
+      })
+      return json({ ok: true, url, doc_id: doc.id, dono, enviado: !!envio, erro_envio: erroEnvio, assinaturas: patch.contrato_assinaturas })
+    }
 
     const { data: st } = await admin.from('org_settings').select('contract_template_id, contract_signer_email').eq('id', 1).single()
     const modelo = st?.contract_template_id

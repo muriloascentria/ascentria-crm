@@ -541,9 +541,105 @@ function ContratoPronto({ deal, onClose, onSaved }) {
   )
 }
 
+/** Contrato do eSIS (licença de uso): a vendedora preenche, o CRM gera pelo modelo do eSIS e envia pela Autentique.
+ *  Depois de gerado, dá para editar o texto no Google Docs e reenviar a versão editada. */
+function ContratoEsis({ deal, onClose, onSaved }) {
+  const { toast } = useApp()
+  const salvo = deal.contrato || null
+  const [f, setF] = useState(() => ({
+    nome: deal.title || '', cpf: '', registro: '', endereco: '', email: '', telefone: '',
+    plano: 'anual', valor_oficial: 'R$ 3.600,00', valor_especial: '', condicao_pagamento: '', data: hojeISO(),
+    ...(salvo || {}),
+  }))
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
+  const [d, setD] = useState({ url: deal.contrato_url, status: deal.contrato_status, assinaturas: deal.contrato_assinaturas || null, pdf: deal.contrato_arquivo_url || deal.contrato_pdf_url || null })
+  const [busy, setBusy] = useState('')
+  const [erro, setErro] = useState('')
+  useEffect(() => {
+    if (!deal.contact_id) return
+    supabase.from('contacts').select('name, email, phone').eq('id', deal.contact_id).single().then(({ data }) => {
+      if (!data) return
+      setF((x) => ({ ...x, nome: salvo?.nome || x.nome || data.name || '', email: x.email || data.email || '', telefone: x.telefone || data.phone || '' }))
+    })
+  }, [deal.contact_id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const trocarPlano = (p) => setF((x) => ({ ...x, plano: p, valor_oficial: p === 'anual' && !x.valor_oficial ? 'R$ 3.600,00' : (p === 'mensal' && x.valor_oficial === 'R$ 3.600,00' ? '' : x.valor_oficial) }))
+  const rodar = async (acao, body = {}) => {
+    setBusy(acao); setErro('')
+    try {
+      const r = await chamar({ action: acao, deal_id: deal.id, ...body })
+      if (acao === 'gerar') {
+        setD({ url: r.url, status: r.enviado ? 'enviado' : 'gerado', assinaturas: r.assinaturas || null, pdf: null })
+        if (r.erro_envio) setErro('Contrato gerado, mas não foi enviado: ' + r.erro_envio)
+        toast(r.enviado ? 'Contrato gerado e enviado para assinatura' : 'Contrato gerado')
+      }
+      if (acao === 'reenviar') { setD((x) => ({ ...x, status: 'enviado', assinaturas: r.assinaturas || null })); toast('Versão editada reenviada para assinatura') }
+      if (acao === 'status') setD((x) => ({ ...x, status: r.status || x.status, assinaturas: r.assinaturas || x.assinaturas, pdf: r.pdf || x.pdf }))
+      onSaved?.()
+    } catch (e) { setErro(e.message) } finally { setBusy('') }
+  }
+  const campo = (k, label, props = {}) => <Field label={label}><input className="input" value={f[k] || ''} onChange={(e) => set(k, e.target.value)} {...props} /></Field>
+  return (
+    <Modal stack wide title="📄 Contrato — eSIS (licença de uso)" onClose={onClose}>
+      <div className="col" style={{ gap: 12 }}>
+        <div className="small">
+          {d.status === 'assinado' ? '✅ Contrato assinado pelo cliente e pelo Murilo.'
+            : d.status === 'enviado' ? '📨 Enviado para assinatura, aguardando o cliente e o Murilo.'
+            : d.url ? 'Contrato gerado, ainda não enviado para assinatura.' : 'Preencha os dados e gere o contrato.'}
+        </div>
+        {Array.isArray(d.assinaturas) && d.assinaturas.length > 0 && (
+          <div className="small muted">{d.assinaturas.map((a) => `${a.nome || a.email}: ${a.assinado_em ? 'assinou' : a.recusado_em ? 'recusou' : 'pendente'}`).join(' · ')}</div>
+        )}
+        {(d.url || d.pdf) && (
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {d.url && <a className="btn" href={d.url} target="_blank" rel="noreferrer">✏️ Editar contrato ↗</a>}
+            {d.pdf && <a className="btn" href={d.pdf} target="_blank" rel="noreferrer">📄 Contrato assinado (PDF) ↗</a>}
+            {d.url && d.status !== 'assinado' && (
+              <button type="button" className="btn" disabled={!!busy || !f.email}
+                onClick={() => { if (window.confirm(`Enviar a versão editada do contrato para assinatura de ${f.email} e do Murilo?`)) rodar('reenviar', { email: f.email }) }}>
+                {busy === 'reenviar' ? 'Enviando…' : '📨 Reenviar versão editada'}
+              </button>
+            )}
+            {d.status === 'enviado' && <button type="button" className="btn ghost" disabled={!!busy} onClick={() => rodar('status')}>{busy === 'status' ? 'Consultando…' : '🔄 Ver quem já assinou'}</button>}
+          </div>
+        )}
+        {d.url && <p className="small muted" style={{ margin: 0 }}>Para mudar algo no texto: <b>Editar contrato</b>, altere no documento (salva sozinho) e clique em <b>Reenviar versão editada</b>. Para mudar os dados abaixo, gere o contrato de novo.</p>}
+        <div className="grid2" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+          {campo('nome', 'Nome completo')}
+          {campo('cpf', 'CPF/CNPJ')}
+          {campo('registro', 'Registro profissional (COREN ou outro)')}
+          {campo('email', 'E-mail (acesso ao sistema e assinatura)', { type: 'email' })}
+          {campo('telefone', 'Telefone/WhatsApp')}
+          {campo('endereco', 'Endereço completo')}
+          <Field label="Plano">
+            <select className="input" value={f.plano} onChange={(e) => trocarPlano(e.target.value)}>
+              <option value="anual">Anual (12 meses)</option>
+              <option value="mensal">Mensal (renova todo mês)</option>
+            </select>
+          </Field>
+          {campo('valor_oficial', f.plano === 'mensal' ? 'Valor oficial por mês' : 'Valor oficial da licença anual')}
+          {campo('valor_especial', 'Valor com desconto (opcional)')}
+          {campo('data', 'Data do contrato', { type: 'date' })}
+        </div>
+        <Field label="Condição de pagamento" hint="Escreva como vai no contrato. Ex.: 12 (doze) parcelas de R$ 150,00 no cartão de crédito, totalizando R$ 1.800,00">
+          <textarea className="textarea" value={f.condicao_pagamento || ''} onChange={(e) => set('condicao_pagamento', e.target.value)} />
+        </Field>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn primary" disabled={!!busy}
+            onClick={() => { if (!d.url || window.confirm('Gerar o contrato de novo com estes dados? A versão anterior (não assinada) vai para a lixeira.')) rodar('gerar', { dados: f }) }}>
+            {busy === 'gerar' ? 'Gerando…' : d.url ? '🔁 Gerar de novo e enviar' : '📄 Gerar e enviar para assinatura'}
+          </button>
+          <button type="button" className="btn ghost" disabled={!!busy} onClick={() => rodar('gerar', { dados: f, enviar: false })}>Só gerar (sem enviar)</button>
+        </div>
+        {erro && <div className="small" style={{ color: 'var(--danger, #a8432f)' }}>{erro}</div>}
+      </div>
+    </Modal>
+  )
+}
+
 export default function ContratoModal(props) {
   const { deal } = props
   // só o contrato que veio pronto do ePLAT (o da Caroline, primeiro eSIS); os demais são gerados pelo CRM
   const pronto = !!deal?.custom?.contrato_plat || deal?.contrato?.origem === 'eplat'
-  return pronto ? <ContratoPronto {...props} /> : <ContratoMentoria {...props} />
+  if (pronto) return <ContratoPronto {...props} />
+  return deal?.pipeline_id === PIPE_ESIS ? <ContratoEsis {...props} /> : <ContratoMentoria {...props} />
 }
