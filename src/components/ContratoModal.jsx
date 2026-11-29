@@ -543,6 +543,7 @@ function ContratoPronto({ deal, onClose, onSaved }) {
 
 export default function ContratoModal(props) {
   const { deal } = props
-  const pronto = deal?.pipeline_id === PIPE_ESIS || !!deal?.custom?.contrato_plat || deal?.contrato?.origem === 'eplat'
+  // só o contrato que veio pronto do ePLAT (o da Caroline, primeiro eSIS); os demais são gerados pelo CRM
+  const pronto = !!deal?.custom?.contrato_plat || deal?.contrato?.origem === 'eplat'
   return pronto ? <ContratoPronto {...props} /> : <ContratoMentoria {...props} />
 }
