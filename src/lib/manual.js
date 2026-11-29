@@ -42,8 +42,19 @@ export const firstName = (name = '') => String(name).trim().split(/\s+/)[0] || '
 
 /** Texto da mensagem da coluna (Dia 1…Dia 5) com o primeiro nome do lead.
  *  Um card pode ter mensagem própria para um dia (deal.custom.mensagens["Dia 1"]), para casos especiais. */
-export const stageText = (stage, name, deal) =>
-  String(deal?.custom?.mensagens?.[stage?.name] || stage?.message_text || '').replace(/{{\s*(primeiro_nome|nome)\s*}}/g, firstName(name))
+export const stageText = (stage, name, deal, profile) =>
+  fillRemetente(String(deal?.custom?.mensagens?.[stage?.name] || stage?.message_text || '').replace(/{{\s*(primeiro_nome|nome)\s*}}/g, firstName(name)), profile)
+
+/** {{remetente}}: quem está logado no CRM e manda a mensagem, com o artigo ("a Mari", "o Diego").
+ *  A Mariane assina como Mari. Sem usuário identificado, sai "a Mari". */
+const APELIDOS = { mariane: ['a', 'Mari'], mari: ['a', 'Mari'], carmem: ['a', 'Carmem'], adriana: ['a', 'Adriana'], viviane: ['a', 'Viviane'], sandra: ['a', 'Sandra'], diego: ['o', 'Diego'], murilo: ['o', 'Murilo'] }
+export const remetente = (profile) => {
+  const n = firstName(profile?.full_name || profile?.email?.split('@')[0] || '')
+  if (!n) return 'a Mari'
+  const a = APELIDOS[n.toLowerCase()]
+  return a ? `${a[0]} ${a[1]}` : n
+}
+export const fillRemetente = (t = '', profile) => String(t).replace(/{{\s*remetente\s*}}/g, remetente(profile))
 
 /** Coluna cuja mensagem vale para o card: Recebidos usa a do Dia 1. */
 export function messageStage(deal, stages) {

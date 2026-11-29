@@ -11,7 +11,7 @@ import { Field } from './ui'
 import { callCalendar, fillSlots, slotLabel } from '../lib/calendar'
 import { leadAssinouEm } from '../lib/contrato'
 const PIPE_ESIS = 'a465af9b-4756-47d0-9de5-8990ebe32f50' // funil eSIS (27/11/2026)
-import { isManual, waLink, abrirWhatsApp, stageText, messageStage, podeReceber, marcarEnviado, desfazerEnviado, marcarRespondeu } from '../lib/manual'
+import { isManual, waLink, abrirWhatsApp, stageText, messageStage, podeReceber, marcarEnviado, desfazerEnviado, marcarRespondeu, fillRemetente } from '../lib/manual'
 
 /** Conversa de WhatsApp de um contato (com envio). deal opcional para vincular e calcular a janela de 24h. */
 const TODOS = '__todos'
@@ -203,7 +203,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
   const usarMensagemDoDia = () => {
     if (!msgStage) return
     setMode('text'); setPickedId(null)
-    setText(stageText(msgStage, contato?.name || firstName, deal)); setEhDoDia(true)
+    setText(stageText(msgStage, contato?.name || firstName, deal, profile)); setEhDoDia(true)
   }
   // ao abrir o card na sequência, a caixa já vem com a mensagem do dia (se ainda não foi enviada)
   useEffect(() => {
@@ -241,7 +241,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
     const n = String(sellers.find((x) => x.id === deal?.seller_id)?.name || '').split(' ')[0]
     return n ? `${/^(diego|murilo)$/i.test(n) ? 'o' : 'a'} ${n}` : 'nossa consultora'
   }
-  const fill = (t = '') => fillSlots(fillMeeting(t.replace(/{{primeiro_nome}}/g, firstName).replace(/{{nome}}/g, firstName).replace(/{{consultora}}/g, consultoraTxt()), meeting), offered)
+  const fill = (t = '') => fillSlots(fillMeeting(fillRemetente(t, profile).replace(/{{primeiro_nome}}/g, firstName).replace(/{{nome}}/g, firstName).replace(/{{consultora}}/g, consultoraTxt()), meeting), offered)
   const pick = (q) => {
     setShowQuick(false)
     setPickedId(q.id)
@@ -463,7 +463,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
     : 'agendar'
   const consultoraReuniao = sellerName(booked?.sellerId || deal?.seller_id)
   const abrirDia = () => {
-    const t = text.trim() ? text : stageText(msgStage, contato?.name || firstName, deal)
+    const t = text.trim() ? text : stageText(msgStage, contato?.name || firstName, deal, profile)
     if (!text.trim()) { setText(t); setEhDoDia(true) }
     setPickedId(null)
     abrirNoWhatsApp(t)

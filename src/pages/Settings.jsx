@@ -215,7 +215,7 @@ function StageCadenceEditor({ s, onChange, onClose }) {
             </select>
           </Field>
         </div>
-        <Field label="Mensagem do dia" hint="Variáveis: {{primeiro_nome}}, {{nome}}. Texto livre só é aceito pela Meta nas 24h após a última mensagem do lead no WhatsApp. Lead vindo do Instagram ainda não escreveu no WhatsApp, então até o Dia 1 sai como template — o texto aqui vira o roteiro da tarefa quando o envio é manual."><textarea className="textarea" value={s.message_text || ''} onChange={(e) => onChange('message_text', e.target.value)} /></Field>
+        <Field label="Mensagem do dia" hint="Variáveis: {{primeiro_nome}}, {{nome}}, {{remetente}} (quem está logado: “a Mari”, “o Diego”). Texto livre só é aceito pela Meta nas 24h após a última mensagem do lead no WhatsApp. Lead vindo do Instagram ainda não escreveu no WhatsApp, então até o Dia 1 sai como template — o texto aqui vira o roteiro da tarefa quando o envio é manual."><textarea className="textarea" value={s.message_text || ''} onChange={(e) => onChange('message_text', e.target.value)} /></Field>
         <div className="grid2">
           <Field label="Template aprovado na Meta (para fora da janela de 24h)" hint="Nome exato do template. A variável {{1}} recebe o primeiro nome."><input className="input" value={s.wa_template_name || ''} onChange={(e) => onChange('wa_template_name', e.target.value)} placeholder="mentoria_dia_2" /></Field>
           <Field label="Idioma do template"><input className="input" value={s.wa_template_lang || 'pt_BR'} onChange={(e) => onChange('wa_template_lang', e.target.value)} /></Field>
@@ -635,7 +635,7 @@ function QuickReplyForm({ initial, onClose, onSaved }) {
           </select>
         </Field>
         <Field label="Título (só para você achar na lista)"><input className="input" value={f.title} onChange={(e) => set('title', e.target.value)} required autoFocus /></Field>
-        <Field label="Mensagem" hint="Use {{primeiro_nome}} para o primeiro nome do lead. Para mandar várias mensagens seguidas, separe com uma linha só com ---. Escreva entre colchetes e em maiúsculas o que a consultora preenche na hora, como [DATA]."><textarea className="textarea" value={f.body} onChange={(e) => set('body', e.target.value)} required /></Field>
+        <Field label="Mensagem" hint="Use {{primeiro_nome}} para o primeiro nome do lead e {{remetente}} para quem está logado (“a Mari”, “o Diego”). Para mandar várias mensagens seguidas, separe com uma linha só com ---. Escreva entre colchetes e em maiúsculas o que a consultora preenche na hora, como [DATA]."><textarea className="textarea" value={f.body} onChange={(e) => set('body', e.target.value)} required /></Field>
         <Field label="Opções de resposta (opcional, uma por linha)" hint={opts.length === 0 ? 'Sem opções: vai como mensagem de texto normal.' : `${opts.length} opção(ões) → ${opts.length <= 3 ? 'botões' : 'lista'} · até ${maxLen} caracteres cada · máximo 10.`}>
           <textarea className="textarea" style={{ minHeight: 90 }} value={f.options} onChange={(e) => set('options', e.target.value)} placeholder={'Manhã\nTarde\nNoite'} />
         </Field>
