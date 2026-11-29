@@ -699,7 +699,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
           {mode === 'interactive' && <button type="button" className="active">Pergunta com opções</button>}
           {mode === 'sequence' && <button type="button" className="active">Sequência · {seq.parts.length} mensagens</button>}
           <span className="grow" />
-          {deal?.id && (deal.meeting_date || deal.contrato_url) && (
+          {deal?.id && (deal.meeting_date || deal.contrato_url || deal.custom?.contrato_plat) && (
             <button type="button" onClick={() => setContratoAberto(true)} title="Gerar o contrato da Mentoria Essência para este lead">
               📄 Contrato{deal.contrato_status === 'assinado' ? ' ✓' : deal.contrato_url ? ' •' : ''}
             </button>

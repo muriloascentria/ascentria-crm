@@ -68,7 +68,7 @@ export async function arquivarContrato(admin: any, dealId: string, pdfUrl?: stri
 
     // 2) envia para a pasta, em nome do Murilo
     const nome = String(d.contrato?.nome || d.contact?.name || d.title || 'Lead').replace(/[\\/:*?"<>|]+/g, ' ').trim()
-    const titulo = `Contrato Mentoria Essência - ${nome} - assinado ${dataBR(d.contrato_assinado_em || new Date().toISOString())}.pdf`
+    const titulo = `Contrato ${d.contrato?.produto || 'Mentoria Essência'} - ${nome} - assinado ${dataBR(d.contrato_assinado_em || new Date().toISOString())}.pdf`
     const tk = await token(sa, String(st?.contract_signer_email || 'murilo@ascentria.com.br'))
     const limite = 'ecrm' + crypto.randomUUID().replace(/-/g, '')
     const meta = JSON.stringify({ name: titulo, parents: [pasta], mimeType: 'application/pdf' })

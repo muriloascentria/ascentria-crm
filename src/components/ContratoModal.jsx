@@ -69,7 +69,7 @@ function Copiar({ label, valor }) {
  * (Drive dela), gera o PDF e envia para assinatura pela Autentique (Murilo + lead, por e-mail).
  * A Autentique avisa o CRM a cada assinatura; quando todos assinam, o card fica "assinado".
  */
-export default function ContratoModal({ deal, contato, onClose, onSaved }) { // contato opcional: { name }
+function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opcional: { name }
   const { settings, toast } = useApp()
   const signatario = settings?.contract_signer_email || 'murilo@ascentria.com.br'
   const salvo = deal.contrato || null
@@ -472,4 +472,77 @@ export default function ContratoModal({ deal, contato, onClose, onSaved }) { // 
       </form>
     </Modal>
   )
+}
+
+const PIPE_ESIS = 'a465af9b-4756-47d0-9de5-8990ebe32f50'
+
+/** Contrato pronto (ex.: aceite do eSIS feito no ePLAT): trazer para o CRM, abrir, editar no Google Docs e reenviar para assinatura. */
+function ContratoPronto({ deal, onClose, onSaved }) {
+  const { toast } = useApp()
+  const produto = deal.pipeline_id === PIPE_ESIS ? 'eSIS' : (deal.contrato?.produto || 'Mentoria Essência')
+  const plat = deal.custom?.contrato_plat || null
+  const [d, setD] = useState({ url: deal.contrato_url, pdf: deal.contrato_arquivo_url || deal.contrato?.plat_pdf_url || null, status: deal.contrato_status, assinado: deal.contrato_assinado_em, assinaturas: deal.contrato_assinaturas || null })
+  const [email, setEmail] = useState(deal.contrato?.email || '')
+  const [busy, setBusy] = useState('')
+  const [erro, setErro] = useState('')
+  useEffect(() => {
+    if (email || !deal.contact_id) return
+    supabase.from('contacts').select('email').eq('id', deal.contact_id).single().then(({ data }) => { if (data?.email) setEmail(data.email) })
+  }, [deal.contact_id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rodar = async (acao, body = {}) => {
+    setBusy(acao); setErro('')
+    try {
+      const r = await chamar({ action: acao, deal_id: deal.id, ...body })
+      if (acao === 'importar_plat') { setD((x) => ({ ...x, url: r.url, pdf: r.pdf, status: 'assinado' })); toast('Contrato trazido do ePLAT para o CRM') }
+      if (acao === 'reenviar') { setD((x) => ({ ...x, status: 'enviado', assinado: null, assinaturas: r.assinaturas || null })); toast('Contrato reenviado para assinatura') }
+      if (acao === 'status') { setD((x) => ({ ...x, status: r.status || x.status, assinaturas: r.assinaturas || x.assinaturas })) }
+      onSaved?.()
+    } catch (e) { setErro(e.message) } finally { setBusy('') }
+  }
+  const quando = d.assinado ? fmtDateTime(d.assinado) : ''
+  return (
+    <Modal stack wide title={`📄 Contrato — ${produto}`} onClose={onClose}>
+      <div className="col" style={{ gap: 12 }}>
+        <div className="small">
+          {d.status === 'assinado' ? `✅ Contrato aceito/assinado${quando ? ` em ${quando}` : ''}${deal.contrato?.origem === 'eplat' || plat ? ' (aceite feito no ePLAT)' : ''}.`
+            : d.status === 'enviado' ? '📨 Versão editada enviada para assinatura, aguardando o cliente e o Murilo.'
+            : d.url ? 'Contrato no CRM, ainda não enviado para assinatura.' : 'O contrato ainda não está no CRM.'}
+        </div>
+        {Array.isArray(d.assinaturas) && d.assinaturas.length > 0 && (
+          <div className="small muted">{d.assinaturas.map((a) => `${a.nome || a.email}: ${a.assinado_em ? 'assinou' : a.recusado_em ? 'recusou' : 'pendente'}`).join(' · ')}</div>
+        )}
+        {!d.url && plat && (
+          <button type="button" className="btn primary" disabled={!!busy} onClick={() => rodar('importar_plat')}>
+            {busy === 'importar_plat' ? 'Trazendo…' : '📥 Trazer o contrato do ePLAT para o CRM'}
+          </button>
+        )}
+        {(d.pdf || d.url) && (
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {d.pdf && <a className="btn" href={d.pdf} target="_blank" rel="noreferrer">📄 Ver contrato (PDF) ↗</a>}
+            {d.url && <a className="btn" href={d.url} target="_blank" rel="noreferrer">✏️ Editar contrato ↗</a>}
+          </div>
+        )}
+        {d.url && (
+          <>
+            <p className="small muted" style={{ margin: 0 }}>Para mudar o contrato: clique em <b>Editar contrato</b>, faça as alterações no documento (salva sozinho) e volte aqui para reenviar. O cliente e o Murilo recebem por e-mail o novo contrato para assinar.</p>
+            <Field label="E-mail do cliente para a assinatura"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn primary" disabled={!!busy || !email}
+                onClick={() => { if (window.confirm(`Reenviar o contrato editado para assinatura de ${email} e do Murilo?`)) rodar('reenviar', { email }) }}>
+                {busy === 'reenviar' ? 'Enviando…' : '📨 Reenviar para assinatura'}
+              </button>
+              {d.status === 'enviado' && <button type="button" className="btn" disabled={!!busy} onClick={() => rodar('status')}>{busy === 'status' ? 'Consultando…' : '🔄 Ver quem já assinou'}</button>}
+            </div>
+          </>
+        )}
+        {erro && <div className="small" style={{ color: 'var(--danger, #a8432f)' }}>{erro}</div>}
+      </div>
+    </Modal>
+  )
+}
+
+export default function ContratoModal(props) {
+  const { deal } = props
+  const pronto = deal?.pipeline_id === PIPE_ESIS || !!deal?.custom?.contrato_plat || deal?.contrato?.origem === 'eplat'
+  return pronto ? <ContratoPronto {...props} /> : <ContratoMentoria {...props} />
 }

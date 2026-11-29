@@ -219,6 +219,95 @@ Deno.serve(async (req) => {
       return json({ ok: true, ...r })
     }
 
+    // ---------- contrato pronto (ex.: aceite do eSIS no ePLAT): trazer para o CRM, editar no Google Docs e reenviar ----------
+    //   importar_plat { deal_id }        → baixa o PDF guardado no ePLAT (custom.contrato_plat), salva uma cópia em PDF e
+    //                                      uma versão editável (Google Docs) na pasta "Contratos eCRM" do Murilo e liga as duas ao card
+    //   reenviar      { deal_id, email } → transforma o Google Docs (editado) em PDF e envia para assinatura na Autentique
+    if (b.action === 'importar_plat' || b.action === 'reenviar') {
+      const raw = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_JSON')
+      let sa: SA | null = null
+      try { sa = raw ? JSON.parse(raw) : null } catch { sa = null }
+      if (!sa?.client_email || !sa?.private_key) return json({ ok: false, error: 'A conta do Google ainda não foi conectada ao CRM.' })
+      const { data: full } = await admin.from('deals')
+        .select('id, title, pipeline_id, custom, contrato, contrato_doc_id, contrato_status, contrato_autentique_id, contrato_arquivo_url, contact:contacts(name, email)')
+        .eq('id', d.id).single()
+      const fd: any = full
+      const { data: st } = await admin.from('org_settings').select('contract_signer_email').eq('id', 1).single()
+      const signatario = String(st?.contract_signer_email || 'murilo@ascentria.com.br')
+      const produto = fd.pipeline_id === 'a465af9b-4756-47d0-9de5-8990ebe32f50' ? 'eSIS' : 'Mentoria Essência'
+      const nome = String(fd.contrato?.nome || fd.contact?.name || fd.title || 'Cliente').trim()
+      const agora = new Date().toISOString()
+
+      if (b.action === 'importar_plat') {
+        const cp = fd.custom?.contrato_plat
+        if (!cp?.path) return json({ ok: false, error: 'Este card não tem contrato guardado no ePLAT.' })
+        const plat = platClient()
+        if (!plat) return json({ ok: false, error: 'A ligação com o ePLAT não está configurada.' })
+        const { data: blob, error: dErr } = await plat.storage.from(String(cp.bucket || 'clientes-documentos')).download(String(cp.path))
+        if (dErr || !blob) return json({ ok: false, error: 'Não consegui baixar o contrato do ePLAT: ' + (dErr?.message || 'arquivo não encontrado') })
+        const pdf = new Uint8Array(await blob.arrayBuffer())
+        const tk = await googleToken(sa, signatario)
+        const q = encodeURIComponent(`name='${PASTA}' and mimeType='application/vnd.google-apps.folder' and 'root' in parents and trashed=false`)
+        const achou = await g(tk, `${DRIVE}?q=${q}&fields=files(id)&pageSize=1`)
+        const pasta = achou.files?.[0]?.id ?? (await g(tk, `${DRIVE}?fields=id`, { method: 'POST', body: JSON.stringify({ name: PASTA, mimeType: 'application/vnd.google-apps.folder' }) })).id
+        const base = String(cp.nome || `Contrato ${produto} - ${nome}`).replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').trim()
+        const subir = async (meta: Record<string, unknown>) => {
+          const limite = 'ecrm' + crypto.randomUUID().replace(/-/g, '')
+          const enc = new TextEncoder()
+          const corpo = new Uint8Array([
+            ...enc.encode(`--${limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${limite}\r\nContent-Type: application/pdf\r\n\r\n`),
+            ...pdf,
+            ...enc.encode(`\r\n--${limite}--`),
+          ])
+          const up = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,webViewLink', {
+            method: 'POST', headers: { Authorization: `Bearer ${tk}`, 'Content-Type': `multipart/related; boundary=${limite}` }, body: corpo,
+          })
+          const f: any = await up.json().catch(() => ({}))
+          if (!up.ok) throw new Error('Drive: ' + (f?.error?.message || up.status))
+          return f
+        }
+        const arquivoPdf = await subir({ name: `${base}.pdf`, parents: [pasta], mimeType: 'application/pdf' })
+        // o Google converte o PDF em documento editável (Google Docs)
+        const editavel = await subir({ name: `${base} (editável)`, parents: [pasta], mimeType: 'application/vnd.google-apps.document' })
+        const patch: Record<string, unknown> = {
+          contrato: { ...(fd.contrato || {}), nome, email: fd.contrato?.email || fd.contact?.email || '', dono: signatario, produto, origem: 'eplat', plat_pdf_url: arquivoPdf.webViewLink ?? null },
+          contrato_doc_id: editavel.id, contrato_url: editavel.webViewLink || `https://docs.google.com/document/d/${editavel.id}/edit`,
+          contrato_status: 'assinado', contrato_gerado_em: cp.aceito_em || agora, contrato_assinado_em: cp.aceito_em || agora,
+          contrato_arquivo_id: arquivoPdf.id, contrato_arquivo_url: arquivoPdf.webViewLink ?? null,
+        }
+        const { error } = await admin.from('deals').update(patch).eq('id', d.id)
+        if (error) return json({ ok: false, error: error.message })
+        await admin.from('activities').insert({ type: 'note', title: `Contrato ${produto} trazido do ePLAT para o CRM`, description: `PDF: ${arquivoPdf.webViewLink ?? ''}\nEditável: ${patch.contrato_url}`, deal_id: d.id, done: true, done_at: agora, created_by: user.id, assigned_to: user.id })
+        return json({ ok: true, url: patch.contrato_url, pdf: arquivoPdf.webViewLink ?? null })
+      }
+
+      // reenviar
+      if (!fd.contrato_doc_id) return json({ ok: false, error: 'Ainda não há contrato editável neste card.' })
+      if (!autentiqueOn()) return json({ ok: false, error: 'A Autentique não está ligada ao CRM.' })
+      const emailLead = txt(b.email || fd.contrato?.email || fd.contact?.email, 200).toLowerCase()
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailLead)) return json({ ok: false, error: 'Informe um e-mail válido do cliente para a assinatura.' })
+      const tk = await googleToken(sa, String(fd.contrato?.dono || signatario))
+      const pdfRes = await fetch(`${DRIVE}/${fd.contrato_doc_id}/export?mimeType=application/pdf`, { headers: { Authorization: `Bearer ${tk}` } })
+      if (!pdfRes.ok) return json({ ok: false, error: 'Não consegui gerar o PDF do contrato (Google ' + pdfRes.status + ').' })
+      const pdf = new Uint8Array(await pdfRes.arrayBuffer())
+      if (fd.contrato_autentique_id && fd.contrato_status !== 'assinado') await apagarDocumento(fd.contrato_autentique_id).catch(() => null)
+      const titulo = `Contrato ${produto} - ${nome} - ${agora.slice(0, 10).split('-').reverse().join('/')}`
+      const criado = await criarDocumento(pdf, titulo, [
+        { email: signatario, name: 'Murilo Pedroso Alves' },
+        { email: emailLead, name: nome },
+      ], `Olá! Segue o contrato do ${produto} atualizado, para assinatura eletrônica. Qualquer dúvida, é só responder pelo WhatsApp. — Ascentria`)
+      const r = resumo(criado)
+      const patch: Record<string, unknown> = {
+        contrato: { ...(fd.contrato || {}), email: emailLead, produto, reenviado_em: agora },
+        contrato_autentique_id: criado.id, contrato_status: 'enviado', contrato_assinaturas: r.assinaturas,
+        contrato_assinado_em: null, contrato_pdf_url: null, contrato_arquivo_id: null, contrato_arquivo_url: null,
+      }
+      const { error } = await admin.from('deals').update(patch).eq('id', d.id)
+      if (error) return json({ ok: false, error: error.message })
+      await admin.from('activities').insert({ type: 'note', title: `Contrato ${produto} editado reenviado para assinatura (Autentique)`, description: `${titulo}\nAssinam: ${signatario} e ${emailLead}`, deal_id: d.id, done: true, done_at: agora, created_by: user.id, assigned_to: user.id })
+      return json({ ok: true, enviado: true, assinaturas: r.assinaturas })
+    }
+
     if (b.action !== 'gerar') return json({ ok: false, error: 'Ação desconhecida' }, 400)
 
     const raw = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_JSON')
