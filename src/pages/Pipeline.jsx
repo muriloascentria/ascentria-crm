@@ -195,7 +195,6 @@ export default function Pipeline() {
   const escolherCol = (id) => { setColMob(id); try { localStorage.setItem('funilColuna', id) } catch { /* sem armazenamento */ } }
   const colAtiva = pipeStages.find((s) => s.id === colMob) || pipeStages.find((s) => filtered.some((d) => d.stage_id === s.id)) || pipeStages[0]
   const paraHoje = manual ? devidos(deals.filter((d) => !onlyMine || d.owner_id === profile.id), pipeStages) : []
-  const totalOpen = filtered.filter((d) => d.status === 'open').reduce((s, d) => s + Number(d.value), 0)
 
   return (
     <>
@@ -207,7 +206,6 @@ export default function Pipeline() {
               {pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           )}
-          {!mobile && <span className="chip">Em aberto: <b>{fmtMoney(totalOpen, settings.currency)}</b></span>}
         </div>
         <div className="row wrap" style={mobile ? { width: '100%' } : undefined}>
           <input className="input" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} style={mobile ? { flex: '1 1 150px', width: 'auto' } : { width: 200 }} />
