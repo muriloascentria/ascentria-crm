@@ -120,6 +120,16 @@ export default function Pipeline() {
   }, [load, dragId, modal, hojeAberto, cobrarAberto])
   // link do aviso de contrato assinado (/funil?negocio=<id>): abre o card certo, no funil dele
   const [params, setParams] = useSearchParams()
+  // botão "Abrir" do aviso de envios pendentes (/funil?funil=<id>&abrir=hoje|cobrar): vai ao funil com a lista aberta
+  useEffect(() => {
+    const f = params.get('funil')
+    if (!f || params.get('negocio')) return
+    setPipelineId(f)
+    const abrir = params.get('abrir')
+    if (abrir === 'hoje') { setCobrarAberto(false); setHojeAberto(true) }
+    if (abrir === 'cobrar') { setHojeAberto(false); setCobrarAberto(true) }
+    setParams({}, { replace: true })
+  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const id = params.get('negocio')
     if (!id) return
@@ -332,8 +342,8 @@ export default function Pipeline() {
         </div>
       )}
 
-      {cobrarAberto && <CobrarHoje deals={deals} onRefresh={load} onClose={() => { setCobrarAberto(false); load() }} onOpen={(d) => { setCobrarAberto(false); openDeal(d) }} />}
-      {hojeAberto && <ContatarHoje deals={deals} onClose={() => { setHojeAberto(false); load() }} onChanged={() => {}} onOpen={(d) => { setHojeAberto(false); openDeal(d) }} />}
+      {cobrarAberto && <CobrarHoje deals={deals.filter((d) => d.pipeline_id === pipelineId)} onRefresh={load} onClose={() => { setCobrarAberto(false); load(); window.dispatchEvent(new Event('crm:envios')) }} onOpen={(d) => { setCobrarAberto(false); openDeal(d) }} />}
+      {hojeAberto && <ContatarHoje deals={deals.filter((d) => d.pipeline_id === pipelineId)} onClose={() => { setHojeAberto(false); load(); window.dispatchEvent(new Event('crm:envios')) }} onChanged={() => {}} onOpen={(d) => { setHojeAberto(false); openDeal(d) }} />}
 
       {modal && <DealModal deal={modal.deal} defaults={modal.defaults} onClose={async () => { const id = modal.deal?.id; setModal(null); if (id) { await supabase.from('deals').update({ seen_at: new Date().toISOString() }).eq('id', id); window.dispatchEvent(new Event('crm:unread')) } load() }} onSaved={load}
         onMarkUnread={async () => {
