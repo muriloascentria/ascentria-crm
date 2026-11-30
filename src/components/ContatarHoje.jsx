@@ -5,6 +5,7 @@ import AbrirEm from './AbrirEm'
 import { fmtDate } from '../lib/utils'
 import { useMobile } from '../lib/useMobile'
 import { waLink, abrirWhatsApp, stageText, messageStage, devidos, marcarEnviado, marcarRespondeu } from '../lib/manual'
+import { splitParts } from '../lib/wa'
 
 const POR_VEZ = 30
 
@@ -34,11 +35,17 @@ export default function ContatarHoje({ deals, onClose, onChanged, onOpen }) {
   const novosHoje = deals.filter((d) => d.manual_sent_stage === dia1?.id && d.manual_sent_at && Date.parse(d.manual_sent_at) >= inicioHoje.getTime() && !feitos[d.id]).length
     + lista.filter((d) => feitos[d.id] === 'enviado' && messageStage(d, stages)?.id === dia1?.id).length
 
+  // mensagem do dia em partes (linha só com ---): cada parte vai como uma mensagem separada no WhatsApp
+  const [passo, setPasso] = useState({}) // dealId → índice da próxima parte a enviar
+  const partesDe = (d) => { const p = splitParts(stageText(messageStage(d, stages), d.contact?.name, d, profile)); return p.length ? p : [''] }
   const enviar = async (d) => {
-    const st = messageStage(d, stages)
-    const link = waLink(d.contact, stageText(st, d.contact?.name, d, profile))
+    const partes = partesDe(d)
+    const i = Math.min(passo[d.id] || 0, partes.length - 1)
+    const link = waLink(d.contact, partes[i])
     if (!link) return toast('Contato sem telefone', 'err')
     abrirWhatsApp(link)
+    if (i < partes.length - 1) { setPasso((p) => ({ ...p, [d.id]: i + 1 })); return }
+    setPasso((p) => { const n = { ...p }; delete n[d.id]; return n })
     setFeitos((f) => ({ ...f, [d.id]: 'aguardando' }))
   }
   const confirmar = async (d) => {
@@ -48,7 +55,7 @@ export default function ContatarHoje({ deals, onClose, onChanged, onOpen }) {
       onChanged?.()
     } catch (e) { toast(e.message, 'err') }
   }
-  const naoEnviou = (d) => setFeitos((f) => { const n = { ...f }; delete n[d.id]; return n })
+  const naoEnviou = (d) => { setFeitos((f) => { const n = { ...f }; delete n[d.id]; return n }); setPasso((p) => { const n = { ...p }; delete n[d.id]; return n }) }
   const respondeu = async (d) => {
     try { await marcarRespondeu(d, stages); setFeitos((f) => ({ ...f, [d.id]: 'respondeu' })); onChanged?.() } catch (e) { toast(e.message, 'err') }
   }
@@ -70,7 +77,9 @@ export default function ContatarHoje({ deals, onClose, onChanged, onOpen }) {
           const novoGrupo = i === 0 || temperatura(arr[i - 1].created_at).k !== temp.k
           const st = messageStage(d, stages)
           const col = stages.find((s) => s.id === d.stage_id)
-          const txt = stageText(st, d.contact?.name, d, profile)
+          const partes = splitParts(stageText(st, d.contact?.name, d, profile))
+          const txt = partes.join('\n— próxima mensagem —\n')
+          const prox = passo[d.id] || 0
           const feito = feitos[d.id]
           const idade = dias(d.created_at)
           return (
@@ -91,7 +100,10 @@ export default function ContatarHoje({ deals, onClose, onChanged, onOpen }) {
                     <button type="button" className="btn sm" onClick={() => respondeu(d)} title="Ao abrir a conversa você viu que o lead tinha respondido: vai para Responsivo">💬 Não: tinha respondido</button>
                     <button type="button" className="btn sm" onClick={() => naoEnviou(d)}>Ainda não</button>
                   </> : feito ? <span className="small" style={{ color: 'var(--success)', fontWeight: 600 }}>{feito === 'enviado' ? '✓ enviada' : '✓ respondeu'}</span> : <>
-                    <button type="button" className="btn primary sm" onClick={() => enviar(d)}>📲 Enviar</button>
+                    <button type="button" className="btn primary sm" onClick={() => enviar(d)}>
+                      {partes.length > 1 ? `📲 Enviar ${prox + 1}ª mensagem (de ${partes.length})` : '📲 Enviar'}
+                    </button>
+                    {prox > 0 && <span className="small muted">Envie a {prox}ª no WhatsApp e depois clique acima</span>}
                     <button type="button" className="btn sm" onClick={() => respondeu(d)} title="O lead respondeu: vai para Responsivo">✅ Respondeu</button>
                   </>}
                   <button type="button" className="btn ghost sm" onClick={() => onOpen?.(d)}>Abrir card</button>

@@ -466,7 +466,9 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
     const t = text.trim() ? text : stageText(msgStage, contato?.name || firstName, deal, profile)
     if (!text.trim()) { setText(t); setEhDoDia(true) }
     setPickedId(null)
-    abrirNoWhatsApp(t)
+    // mensagem do dia em partes (linha só com ---): aqui vai num balão só, com as partes separadas por linha em branco
+    // (na lista "Para contatar hoje" cada parte vai como uma mensagem separada)
+    abrirNoWhatsApp(splitParts(t).join('\n\n'))
   }
   const usarPronta = (q) => { pick(q); setSecMsg((n) => n + 1) }
   // com a consultoria já marcada, a mensagem de agendamento não faz mais sentido como sugestão
