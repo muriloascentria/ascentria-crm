@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/store'
-import { waLink, abrirWhatsApp } from '../lib/manual'
+import { waLink, abrirWhatsApp, fillRemetente } from '../lib/manual'
 import { splitParts } from '../lib/wa'
 import AbrirEm from './AbrirEm'
 
@@ -50,7 +50,8 @@ export default function LembretesUrgentes() {
 
   if (!itens.length) return null
 
-  const texto = (a) => String(a.description || '').split(/\n\s*\n/).slice(1).join('\n\n').trim() || String(a.description || '')
+  // {{remetente}} vira quem está logado ("a Mari", "o Diego"): o servidor não sabe quem vai enviar
+  const texto = (a) => fillRemetente(String(a.description || '').split(/\n\s*\n/).slice(1).join('\n\n').trim() || String(a.description || ''), profile)
   const qual = (a) => (a.title.replace(/^Enviar lembrete à mão — /, '').split(':')[0] || 'Lembrete').trim()
   const hora = (d) => (d?.meeting_time ? String(d.meeting_time).slice(0, 5).replace(':', 'h') : '')
   // lembrete em partes (separadas por ---): cada parte vai como uma mensagem; o botão abre a próxima
