@@ -68,6 +68,7 @@ function bateBusca(d, q) {
 export default function Pipeline() {
   const { pipelines, stages, users, settings, toast, label, profile, isManager } = useApp()
   const boardRef = useWheelToHorizontal()
+  const chipsRef = useRef(null)
   const [pipelineId, setPipelineId] = useState(null)
   const [deals, setDeals] = useState([])
   // mês dos indicadores (placar, metas, ranking, objeções e upsell mudam juntos)
@@ -270,7 +271,10 @@ export default function Pipeline() {
         </div>
       )}
       {mobile && pipeStages.length > 0 && (
-        <div className="col-chips" role="tablist" aria-label="Colunas do funil">
+        <div className="col-chips-wrap">
+        <button type="button" className="col-chips-seta" aria-label="Colunas anteriores" onClick={() => chipsRef.current?.scrollBy({ left: -240, behavior: 'smooth' })}>‹</button>
+        <div className="col-chips" role="tablist" aria-label="Colunas do funil" ref={chipsRef}
+          onWheel={(e) => { const el = e.currentTarget; if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) el.scrollLeft += e.deltaY }}>
           {pipeStages.map((s) => {
             const n = filtered.filter((d) => d.stage_id === s.id).length
             const novas = filtered.filter((d) => d.stage_id === s.id && isUnread(d)).length
@@ -280,6 +284,8 @@ export default function Pipeline() {
               </button>
             )
           })}
+        </div>
+        <button type="button" className="col-chips-seta" aria-label="Próximas colunas" onClick={() => chipsRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}>›</button>
         </div>
       )}
       {pipeStages.length === 0 ? <Empty title="Nenhuma etapa" text="Configure as etapas deste funil em Configurações → Funis." /> : (

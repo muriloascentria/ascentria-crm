@@ -234,8 +234,14 @@ input[type=color] { width: 40px; height: 32px; padding: 2px; border: 1px solid v
   /* aviso de lembrete: compacto, sem cobrir a tela */
   .alert-urgente-dica { display: none; }
   /* funil no celular: uma coluna por vez */
-  .col-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 10px; margin: 0 -12px; padding-left: 12px; padding-right: 12px; scrollbar-width: none; }
-  .col-chips::-webkit-scrollbar { display: none; }
+  /* barra de rolagem visível (janela estreita no computador também cai neste modo) + setas ‹ › */
+  .col-chips-wrap { display: flex; align-items: flex-start; gap: 4px; margin: 0 -12px; padding: 0 6px; }
+  .col-chips { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 8px; margin-bottom: 4px; scrollbar-width: thin; scrollbar-color: var(--primary) transparent; }
+  .col-chips::-webkit-scrollbar { height: 8px; }
+  .col-chips::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 8px; }
+  .col-chips::-webkit-scrollbar-track { background: rgba(0,0,0,.06); border-radius: 8px; }
+  .col-chips-seta { flex-shrink: 0; width: 30px; height: 34px; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; font-size: 18px; line-height: 1; cursor: pointer; color: var(--primary); font-weight: 700; }
+  .col-chips-seta:disabled { opacity: .35; cursor: default; }
   .col-chip { flex-shrink: 0; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 7px 12px; font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
   .col-chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--stage-color, var(--muted)); }
   .col-chip.on { background: var(--primary); color: #fff; border-color: var(--primary); }
