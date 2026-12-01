@@ -19,6 +19,10 @@
 //   resumo   { deal_id }     → lê as "Anotações do Gemini" da reunião (Resumo e Próximas etapas) para mandar ao lead
 //                             (escopo documents.readonly na delegação; API do Google Docs ativada no projeto)
 //
+// Funil eSIS (30/11/2026): os blocos livres da demonstração na agenda do Diego se chamam "Demo eSIS"
+// (o nome antigo "Demonstração eSIS" continua aceito) e, reservados, viram "Demo eSIS | Nome do lead",
+// o mesmo padrão do agendamento pelo site (função esis-demo).
+//
 // Gravação automática: ao reservar (ou trocar de vendedora), a reunião do Meet já fica configurada para
 // gravar, transcrever e fazer anotações sozinha quando começar (Google Meet REST API, escopo
 // meetings.space.settings na delegação em todo o domínio). Se o Google recusar, a reserva vale do mesmo jeito.
@@ -39,6 +43,8 @@ import { levarArquivosParaSessao } from '../_shared/plat.ts'
 
 const TZ = 'America/Sao_Paulo'
 const PIPE_ESIS = 'a465af9b-4756-47d0-9de5-8990ebe32f50'
+const ESIS_TITULO = 'Demo eSIS'
+const ESIS_TITULO_ANTIGO = 'Demonstração eSIS'
 const SCOPE = 'https://www.googleapis.com/auth/calendar.events'
 const MEET_SCOPE = 'https://www.googleapis.com/auth/meetings.space.settings'
 const DOCS_SCOPE = 'https://www.googleapis.com/auth/documents.readonly'
@@ -148,17 +154,19 @@ Deno.serve(async (req) => {
 
   const b = await req.json().catch(() => ({}))
   const { data: settings } = await admin.from('org_settings').select('slot_title').eq('id', 1).single()
-  // funil eSIS (27/11/2026): a demonstração do sistema é com o Diego, nos blocos "Demonstração eSIS" da agenda dele
+  // funil eSIS: a demonstração do sistema é com o Diego, nos blocos "Demo eSIS" da agenda dele
   let esis = false
   if (b.deal_id) { const { data: dp } = await admin.from('deals').select('pipeline_id').eq('id', String(b.deal_id)).maybeSingle(); esis = dp?.pipeline_id === PIPE_ESIS }
-  const TITLE = esis ? 'Demonstração eSIS' : (settings?.slot_title || 'DISPONÍVEL PARA AGENDAMENTO')
-  const TIPO = esis ? 'Demonstração eSIS' : 'Consultoria'
+  const TITLE = esis ? ESIS_TITULO : (settings?.slot_title || 'DISPONÍVEL PARA AGENDAMENTO')
+  const TIPO = esis ? ESIS_TITULO : 'Consultoria'
+  // título do encontro reservado: no eSIS "Demo eSIS | Nome"; nas consultorias "Vendedora | Consultoria | Nome"
+  const tituloReserva = (vendedora: string, nome: string) => esis ? `${ESIS_TITULO} | ${nome}` : `${vendedora} | ${TIPO} | ${nome}`
 
   // blocos reserváveis: o título de disponibilidade ou um bloco com etiqueta ainda sem lead
   const priv = (e: any) => e?.extendedProperties?.private ?? {}
   const ehDupla = (e: any) => priv(e).ecrm_slot === 'tag' && !!priv(e).ecrm_titulo
   const etiqueta = (e: any) => priv(e).ecrm_etiqueta || priv(e).ecrm_titulo
-  const livre = (e: any) => norm(e?.summary) === norm(TITLE) || (ehDupla(e) && norm(e?.summary) === norm(priv(e).ecrm_titulo))
+  const livre = (e: any) => norm(e?.summary) === norm(TITLE) || (esis && norm(e?.summary) === norm(ESIS_TITULO_ANTIGO)) || (ehDupla(e) && norm(e?.summary) === norm(priv(e).ecrm_titulo))
   // devolve o bloco à agenda como disponível (o de etiqueta mantém os convidados e volta ao título da etiqueta)
   // convidados do evento com quem acompanha (ecrm_convidar) incluído ou retirado
   const comConvidado = (ev: any, incluir: boolean) => {
@@ -228,9 +236,10 @@ Deno.serve(async (req) => {
       const to = new Date(Date.now() + 30 * 86_400_000).toISOString()
       const faixa = `?singleEvents=true&orderBy=startTime&maxResults=100&timeMin=${encodeURIComponent(from)}&timeMax=${encodeURIComponent(to)}`
       const r = await gcal(tk, `${faixa}&q=${encodeURIComponent(TITLE)}`)
+      const rAntigo = esis ? await gcal(tk, `${faixa}&q=${encodeURIComponent(ESIS_TITULO_ANTIGO)}`).catch(() => ({ items: [] })) : { items: [] }
       const rd = await gcal(tk, `${faixa}&privateExtendedProperty=${encodeURIComponent('ecrm_slot=tag')}`).catch(() => ({ items: [] }))
       // a busca por texto também acha os blocos com etiqueta ("Disponível para agendamento (…)"): um por evento
-      const slots = [...new Map([...(r.items ?? []), ...(rd.items ?? [])].map((e: any) => [e.id, e])).values()]
+      const slots = [...new Map([...(r.items ?? []), ...(rAntigo.items ?? []), ...(rd.items ?? [])].map((e: any) => [e.id, e])).values()]
         .filter((e: any) => livre(e) && e.start?.dateTime && e.status !== 'cancelled')
         .sort((a: any, b: any) => new Date(a.start.dateTime).getTime() - new Date(b.start.dateTime).getTime())
         .slice(0, 8)
@@ -274,7 +283,7 @@ Deno.serve(async (req) => {
       const patched = await gcal(tk, `/${encodeURIComponent(b.event_id)}?conferenceDataVersion=1&sendUpdates=none`, {
         method: 'PATCH',
         body: JSON.stringify({
-          summary: (dupla ? `${etiqueta(ev)} | ${nome}` : `${s.name} | ${TIPO} | ${nome}`) + (ind ? ` | ⭐ ${ind}` : ''),
+          summary: (dupla ? `${etiqueta(ev)} | ${nome}` : tituloReserva(s.name, nome)) + (ind ? ` | ⭐ ${ind}` : ''),
           description: `Lead: ${nome}\nWhatsApp: ${fone}${ind ? `\n⭐ ${ind}` : ''}\nAgendado pelo eCRM (https://ecrm.digital)`,
           ...(convidados ? { attendees: convidados } : {}),
           // sala do Meet própria para cada lead: só reaproveita a do evento quando é o mesmo encontro deste negócio
@@ -379,7 +388,7 @@ Deno.serve(async (req) => {
       const fone = deal.contact?.wa_id ? '+' + deal.contact.wa_id : (deal.contact?.phone || '')
       const ind = indicacao(deal.contact)
       const body = {
-        summary: `${to.name} | ${TIPO} | ${nome}` + (ind ? ` | ⭐ ${ind}` : ''),
+        summary: tituloReserva(to.name, nome) + (ind ? ` | ⭐ ${ind}` : ''),
         description: `Lead: ${nome}\nWhatsApp: ${fone}${ind ? `\n⭐ ${ind}` : ''}\nAgendado pelo eCRM (https://ecrm.digital)`,
       }
       // usa o bloco "disponível" da nova vendedora que começa no mesmo horário; se não tiver, cria o evento
@@ -437,7 +446,7 @@ Deno.serve(async (req) => {
         criado = await gcal(tk, `/${encodeURIComponent(b.event_id)}?conferenceDataVersion=1&sendUpdates=none`, {
           method: 'PATCH',
           body: JSON.stringify({
-            summary: (dupla ? `${etiqueta(ev)} | ${nome} (continuação)` : `${s.name} | ${TIPO} (continuação) | ${nome}`) + (ind ? ` | ⭐ ${ind}` : ''),
+            summary: (dupla ? `${etiqueta(ev)} | ${nome} (continuação)` : tituloReserva(s.name, nome) + ' (continuação)') + (ind ? ` | ⭐ ${ind}` : ''),
             description: descricao, conferenceData: conf, ...(todos.length ? { attendees: todos } : {}),
           }),
         })
@@ -451,7 +460,7 @@ Deno.serve(async (req) => {
         criado = await gcal(tk, `?conferenceDataVersion=1&sendUpdates=none`, {
           method: 'POST',
           body: JSON.stringify({
-            summary: `${s.name} | ${TIPO} (continuação) | ${nome}` + (ind ? ` | ⭐ ${ind}` : ''),
+            summary: tituloReserva(s.name, nome) + ' (continuação)' + (ind ? ` | ⭐ ${ind}` : ''),
             description: descricao, conferenceData: conf,
             start: { dateTime: ini.toISOString(), timeZone: TZ }, end: { dateTime: new Date(ini.getTime() + dur).toISOString(), timeZone: TZ },
             ...(guests.length ? { attendees: guests } : {}),
