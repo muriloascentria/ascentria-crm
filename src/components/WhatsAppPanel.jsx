@@ -131,6 +131,32 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
       else toast(`Não deu para ligar a gravação: ${r?.gravacao?.error || r?.error || 'erro'}`, 'err')
     } catch (e) { toast(e.message, 'err') } finally { setCalBusy('') }
   }
+  // Consultoria interrompida (o lead precisou sair): continuação com a MESMA consultora e o MESMO link do Meet
+  const [contOpen, setContOpen] = useState(false)
+  const [contSlots, setContSlots] = useState(null)
+  const [contData, setContData] = useState({ date: '', time: '' })
+  const buscarContinuacao = async () => {
+    if (!deal?.seller_id) return toast('Este card não tem consultora na agenda', 'err')
+    setCalBusy('cont-buscar')
+    try { const r = await callCalendar('slots', { seller_id: deal.seller_id }); setContSlots(r.slots || []); if (!(r.slots || []).length) toast(`Nenhum horário livre de ${sellerName(deal.seller_id)} nos próximos 30 dias. Escolha o dia e a hora à mão.`, 'err') }
+    catch (e) { toast(e.message, 'err') } finally { setCalBusy('') }
+  }
+  const marcarContinuacao = async (slot) => {
+    if (!deal?.id) return
+    const quem = deal.contact?.name || deal.title || 'o lead'
+    const quando = slot ? `${slotLabel(slot)} (${quandoRel(slot.date)})` : `${contData.date.split('-').reverse().join('/')} às ${contData.time}`
+    if (!slot && (!contData.date || !contData.time)) return toast('Escolha o dia e a hora da continuação', 'err')
+    if (!window.confirm(`Marcar a continuação da consultoria de ${quem} para ${quando}, com ${sellerName(deal.seller_id) || 'a mesma consultora'} e o mesmo link do Meet?`)) return
+    setCalBusy(slot ? slot.event_id : 'cont-manual')
+    try {
+      const r = await callCalendar('continuar', slot ? { deal_id: deal.id, event_id: slot.event_id } : { deal_id: deal.id, date: contData.date, time: contData.time })
+      setBooked({ eventId: 'continuacao', sellerId: deal.seller_id })
+      await saveMeeting({ date: r.date, time: r.time, link: r.link || '' })
+      setContOpen(false); setContSlots(null); setContData({ date: '', time: '' })
+      toast(`Continuação marcada na agenda de ${r.seller}${r.mesmo_link ? ' · mesmo link do Meet' : ''}${r.gravacao?.ok ? ' · gravação ligada 🎥' : ''}`)
+      if (!r.mesmo_link) toast('Atenção: o Google criou um link novo do Meet. Confira o link antes de enviar ao lead.', 'err')
+    } catch (e) { toast(e.message, 'err') } finally { setCalBusy('') }
+  }
   const desfazerReserva = async () => {
     if (!deal?.id || !window.confirm('Desfazer a reserva? O horário volta a ficar disponível na agenda da vendedora.')) return
     setCalBusy('release')
@@ -479,6 +505,34 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
       <button type="button" className="btn sm" onClick={() => usarPronta(sugerida)}>Usar esta</button>
     </div>
   )
+  // depois que a consultoria começou: marcar a continuação (mesma consultora, mesmo link do Meet)
+  const podeContinuar = !!deal?.id && !!booked && !!deal?.seller_id && !!inicioReuniao && Date.now() >= inicioReuniao - 5 * 60_000 && ['reuniao', 'pos'].includes(fase)
+  const continuacaoUI = podeContinuar && (
+    <div className="stack" style={{ gap: 6 }}>
+      <button type="button" className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setContOpen((v) => !v)}>⏸ Precisou parar → marcar continuação</button>
+      {contOpen && (
+        <div className="stack small" style={{ gap: 6, padding: 8, border: '1px solid var(--border)', borderRadius: 8 }}>
+          <div>Continuação com <b>{sellerName(deal.seller_id) || 'a mesma consultora'}</b>, no <b>mesmo link do Meet</b>. A 1ª parte fica salva no card com a gravação e as anotações.</div>
+          <div className="row wrap" style={{ gap: 6 }}>
+            <button type="button" className="btn sm" onClick={buscarContinuacao} disabled={calBusy === 'cont-buscar'}>{calBusy === 'cont-buscar' ? 'Buscando…' : `Horários livres de ${sellerName(deal.seller_id) || 'a consultora'}`}</button>
+          </div>
+          {contSlots && contSlots.length > 0 && (
+            <div className="row wrap" style={{ gap: 6 }}>
+              {contSlots.map((s) => (
+                <button key={s.event_id} type="button" className="slot-chip" onClick={() => marcarContinuacao(s)} disabled={!!calBusy}>{calBusy === s.event_id ? 'Marcando…' : `${slotLabel(s)}${['HOJE', 'AMANHÃ'].includes(quandoRel(s.date)) ? ` · ${quandoRel(s.date).toLowerCase()}` : ''}`}</button>
+              ))}
+            </div>
+          )}
+          <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
+            <span>ou outro horário:</span>
+            <input type="date" className="input" style={{ width: 'auto' }} value={contData.date} onChange={(e) => setContData((c) => ({ ...c, date: e.target.value }))} aria-label="Dia da continuação" />
+            <input type="time" className="input" style={{ width: 'auto' }} value={contData.time} onChange={(e) => setContData((c) => ({ ...c, time: e.target.value }))} aria-label="Hora da continuação" />
+            <button type="button" className="btn primary sm" onClick={() => marcarContinuacao(null)} disabled={!!calBusy}>{calBusy === 'cont-manual' ? 'Marcando…' : 'Marcar'}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
   const agendaUI = deal?.id && (
     <div className="stack" style={{ gap: 6 }}>
             {activeSellers.length === 0 ? (
@@ -647,6 +701,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
             {booked && meeting.link && <button type="button" className="btn sm" onClick={ligarGravacao} disabled={calBusy === 'grav'} title="Deixa o Meet configurado para gravar e transcrever sozinho">{calBusy === 'grav' ? 'Ligando…' : '🎥 Ligar gravação'}</button>}
             {podeCancelar && <button type="button" className="btn sm" onClick={leadCancelou} disabled={calBusy === 'cancel'}>{calBusy === 'cancel' ? 'Movendo…' : '↺ Cancelou → Remarcar'}</button>}
           </div>
+          {continuacaoUI}
           {proximaPronta}
         </div>
       )}
@@ -661,6 +716,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
             <button type="button" className="btn" onClick={() => setContratoAberto(true)}>📄 Contrato{deal.contrato_status === 'assinado' ? ' ✓' : deal.contrato_url ? ' •' : ''}</button>
             {podeCancelar && <button type="button" className="btn ghost sm" onClick={leadCancelou} disabled={calBusy === 'cancel'}>↺ Não aconteceu → Remarcar</button>}
           </div>
+          {continuacaoUI}
         </div>
       )}
 

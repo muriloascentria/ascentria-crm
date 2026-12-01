@@ -13,6 +13,8 @@
 //                             (gravação, transcrição, anotações do Gemini) e guarda os links no card
 //   transfer { deal_id, from_seller_id, to_seller_id, dry_run? } → passa o encontro para outra vendedora no
 //                             mesmo horário (acha também encontros marcados direto na agenda, pelo nome do lead)
+//   continuar { deal_id, event_id? | date, time } → consultoria interrompida: marca a continuação com a mesma
+//                             consultora e o MESMO link do Meet (num bloco livre dela ou num horário escolhido)
 //   gravacao { deal_id }     → liga de novo a gravação/transcrição automática do Meet do encontro
 //   resumo   { deal_id }     → lê as "Anotações do Gemini" da reunião (Resumo e Próximas etapas) para mandar ao lead
 //                             (escopo documents.readonly na delegação; API do Google Docs ativada no projeto)
@@ -399,6 +401,76 @@ Deno.serve(async (req) => {
       const gravacao = await gravarAutomatico(sa, to.email, link)
       if (!gravacao.ok) console.warn('calendar gravacao', gravacao.error)
       return json({ ok: true, from: from.name, to: to.name, date: when.date, time: when.time, link, reused_free_slot: !!same, gravacao })
+    }
+
+    if (b.action === 'continuar') {
+      // Consultoria interrompida (o lead precisou sair no meio): marca a CONTINUAÇÃO com a mesma consultora e o
+      // mesmo link do Meet. A 1ª parte fica na agenda como está (com gravação e anotações) e entra no histórico do
+      // card (reunioes_anteriores); a continuação é um evento novo na agenda da consultora, num bloco livre dela
+      // (event_id) ou num horário escolhido à mão (date + time), com a mesma sala do Meet.
+      const deal = await dealFor(b.deal_id)
+      if (!deal.calendar_event_id || !deal.seller_id) return json({ ok: false, error: 'Este card não tem consultoria reservada pelo CRM na agenda.' })
+      const s = await seller(deal.seller_id)
+      const tk = await googleToken(sa, s.email)
+      const orig = await gcal(tk, `/${encodeURIComponent(deal.calendar_event_id)}`)
+      if (!jaComecou(orig)) return json({ ok: false, error: 'A consultoria ainda não começou. Para mudar o horário, use "Desfazer reserva" e reserve outro.' })
+      const cd = orig.conferenceData
+      if (!cd?.conferenceId || !cd?.entryPoints?.length) return json({ ok: false, error: 'A 1ª parte não tem link do Meet para reaproveitar.' })
+      const conf = { conferenceId: cd.conferenceId, conferenceSolution: cd.conferenceSolution, entryPoints: cd.entryPoints }
+      const linkOrig = orig.hangoutLink || cd.entryPoints.find((p: any) => p.entryPointType === 'video')?.uri || null
+      const nome = deal.contact?.name || deal.title
+      const fone = deal.contact?.wa_id ? '+' + deal.contact.wa_id : (deal.contact?.phone || '')
+      const ind = indicacao(deal.contact)
+      const anteriores: any[] = Array.isArray(deal.reunioes_anteriores) ? [...deal.reunioes_anteriores] : []
+      const p1 = spParts(orig.start.dateTime)
+      const parte = anteriores.filter((r) => r?.event_id !== orig.id).length + 2
+      const descricao = `Lead: ${nome}\nWhatsApp: ${fone}${ind ? `\n⭐ ${ind}` : ''}\nContinuação da consultoria de ${p1.date.split('-').reverse().join('/')} (parte ${parte}), no mesmo link do Meet.\nAgendado pelo eCRM (https://ecrm.digital)`
+      // convidados da 1ª parte (ex.: quem acompanha a consultora) vão junto
+      const guests = (orig.attendees ?? []).filter((a: any) => !a.self && !a.organizer).map((a: any) => ({ email: a.email, responseStatus: a.responseStatus || 'needsAction' }))
+      let criado: any
+      if (b.event_id) {
+        const ev = await gcal(tk, `/${encodeURIComponent(b.event_id)}`)
+        if (!livre(ev)) return json({ ok: false, error: 'Esse horário já foi reservado. Busque os horários de novo.' })
+        const dupla = ehDupla(ev)
+        const conv = dupla ? (comConvidado(ev, true) ?? []) : []
+        const todos = [...new Map([...conv, ...guests].map((a: any) => [String(a.email).toLowerCase(), a])).values()]
+        criado = await gcal(tk, `/${encodeURIComponent(b.event_id)}?conferenceDataVersion=1&sendUpdates=none`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            summary: (dupla ? `${etiqueta(ev)} | ${nome} (continuação)` : `${s.name} | ${TIPO} (continuação) | ${nome}`) + (ind ? ` | ⭐ ${ind}` : ''),
+            description: descricao, conferenceData: conf, ...(todos.length ? { attendees: todos } : {}),
+          }),
+        })
+      } else {
+        const date = String(b.date ?? ''), time = String(b.time ?? '').slice(0, 5)
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return json({ ok: false, error: 'Escolha o dia e a hora da continuação.' })
+        const ini = new Date(`${date}T${time}:00-03:00`)
+        if (ini.getTime() < Date.now() + 5 * 60_000) return json({ ok: false, error: 'Escolha um horário no futuro.' })
+        // mesma duração da 1ª parte (sem ela, 1 hora)
+        const dur = orig.end?.dateTime ? Math.max(30 * 60_000, new Date(orig.end.dateTime).getTime() - new Date(orig.start.dateTime).getTime()) : 60 * 60_000
+        criado = await gcal(tk, `?conferenceDataVersion=1&sendUpdates=none`, {
+          method: 'POST',
+          body: JSON.stringify({
+            summary: `${s.name} | ${TIPO} (continuação) | ${nome}` + (ind ? ` | ⭐ ${ind}` : ''),
+            description: descricao, conferenceData: conf,
+            start: { dateTime: ini.toISOString(), timeZone: TZ }, end: { dateTime: new Date(ini.getTime() + dur).toISOString(), timeZone: TZ },
+            ...(guests.length ? { attendees: guests } : {}),
+          }),
+        })
+      }
+      // a 1ª parte entra no histórico do card: o CRM continua juntando a gravação e as anotações dela
+      if (!anteriores.some((r) => r?.event_id === orig.id)) anteriores.push({ event_id: orig.id, seller_id: s.id, ...p1, guardado_em: new Date().toISOString(), continuada: true })
+      const link = criado.hangoutLink || criado.conferenceData?.entryPoints?.find((p: any) => p.entryPointType === 'video')?.uri || linkOrig
+      const when = spParts(criado.start.dateTime)
+      await admin.from('deals').update({ calendar_event_id: criado.id, meeting_date: when.date, meeting_time: when.time, meeting_link: link, reunioes_anteriores: anteriores }).eq('id', deal.id)
+      await admin.from('activities').insert({
+        type: 'note', title: `Consultoria interrompida: continuação marcada para ${when.date.split('-').reverse().join('/')} às ${when.time} com ${s.name}`,
+        description: `1ª parte em ${p1.date.split('-').reverse().join('/')} às ${p1.time}. Mesmo link do Meet: ${link ?? '—'}`,
+        deal_id: deal.id, done: true, done_at: new Date().toISOString(), created_by: user.id, assigned_to: user.id,
+      })
+      const gravacao = await gravarAutomatico(sa, s.email, link)
+      if (!gravacao.ok) console.warn('calendar gravacao', gravacao.error)
+      return json({ ok: true, date: when.date, time: when.time, link, seller: s.name, mesmo_link: !!link && link === linkOrig, gravacao })
     }
 
     if (b.action === 'resumo') {
