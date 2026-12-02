@@ -922,13 +922,13 @@ function MeetingFiles({ deal, contato, firstName, modo }) {
   const [err, setErr] = useState('')
   const [enviadoEm, setEnviadoEm] = useState(deal.relatorio_enviado_em || null)
   // a mensagem diz "PDF (anexo)": a consultora baixa o PDF e anexa na conversa do WhatsApp
-  // Mensagem padrão do relatório (definida pelo Murilo em 10/11/2026), sem pesquisa de satisfação.
+  // Mensagem padrão do relatório (definida pelo Murilo em 02/12/2026), sem pesquisa de satisfação.
   const abrirMensagemRelatorio = () => {
     const nome = String(contato?.name || deal.title || '').trim().split(/\s+/)[0]
     setResumo([
-      `Oi${nome ? `, ${nome}` : ''}!`,
-      'Segue o seu *Relatório de Diagnóstico Profissional*: tudo o que você trouxe, organizado em forças, fraquezas, oportunidades e ameaças.',
-      '📄 Segue em PDF (anexo). Vale ler com calma, principalmente a parte das oportunidades.',
+      `Olá${nome ? `, ${nome}` : ''}!\n*Parabéns por participar da Consultoria Gratuita!!!* 🥳`,
+      'Conforme combinado, segue o seu *Relatório de Diagnóstico Profissional*: tudo o que você trouxe, organizado em forças, fraquezas, oportunidades e ameaças.',
+      'Um abraço de toda a equipe do Enfermeiro Murilo.',
     ].join('\n\n'))
   }
   const relatorioPronto = !!deal.relatorio_texto
