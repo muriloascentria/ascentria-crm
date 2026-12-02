@@ -926,7 +926,7 @@ function MeetingFiles({ deal, contato, firstName, modo }) {
   const abrirMensagemRelatorio = () => {
     const nome = String(contato?.name || deal.title || '').trim().split(/\s+/)[0]
     setResumo([
-      `Olá${nome ? `, ${nome}` : ''}!\n*Parabéns por participar da Consultoria Gratuita!!!* 🥳`,
+      `Olá${nome ? `, ${nome}` : ''}!\n*Parabéns por participar da Consultoria Gratuita!!!* 👏`,
       'Conforme combinado, segue o seu *Relatório de Diagnóstico Profissional*: tudo o que você trouxe, organizado em forças, fraquezas, oportunidades e ameaças.',
       'Um abraço de toda a equipe do Enfermeiro Murilo.',
     ].join('\n\n'))
