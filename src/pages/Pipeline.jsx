@@ -57,6 +57,12 @@ const isUnread = (d) => !!d.last_inbound_at && (!d.seen_at || new Date(d.last_in
 
 // Busca por nome (sem acento) ou pelo telefone (só os dígitos)
 const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+// Tags de destaque na capa do card (pedido do Murilo em 03/12/2026): indicação, consultor para agendar e renovação.
+// As outras tags do contato (importado, Mentoria Essência...) continuam só no contato.
+const TAG_DESTAQUE = /^(indica[cç][aã]o|agendar com|renova[cç][aã]o)/i
+const tagsDestaque = (d) => [...new Set((Array.isArray(d.contact?.tags) ? d.contact.tags : []).map((t) => String(t || '').trim()).filter((t) => TAG_DESTAQUE.test(t)))]
+const tagCor = (t) => (/^indica/i.test(t) ? 'indicacao' : /^agendar/i.test(t) ? 'agendar' : 'renovacao')
+
 function bateBusca(d, q) {
   const t = semAcento(q).trim()
   if (!t) return true
@@ -95,7 +101,7 @@ export default function Pipeline() {
     let error = null
     for (let de = 0; ; de += 1000) {
       const r = await supabase.from('deals')
-        .select('*, contact:contacts(name, phone, wa_id, source, optin, marketing_opt_out), seller:calendar_sellers(name)')
+        .select('*, contact:contacts(name, phone, wa_id, source, tags, optin, marketing_opt_out), seller:calendar_sellers(name)')
         .eq('pipeline_id', pipelineId).order('position').order('created_at', { ascending: false }).order('id')
         .range(de, de + 999)
       if (r.error) { error = r.error; break }
@@ -135,7 +141,7 @@ export default function Pipeline() {
     const id = params.get('negocio')
     if (!id) return
     ;(async () => {
-      const { data: d } = await supabase.from('deals').select('*, contact:contacts(name, phone, wa_id, source, optin, marketing_opt_out), seller:calendar_sellers(name)').eq('id', id).maybeSingle()
+      const { data: d } = await supabase.from('deals').select('*, contact:contacts(name, phone, wa_id, source, tags, optin, marketing_opt_out), seller:calendar_sellers(name)').eq('id', id).maybeSingle()
       if (d) { if (d.pipeline_id) setPipelineId(d.pipeline_id); setModal({ deal: d }) }
       setParams({}, { replace: true })
     })()
@@ -328,6 +334,7 @@ export default function Pipeline() {
                           ? <div className="tag-reuniao" title="Reunião acontecendo agora (destaque por 2 horas a partir do horário marcado)">🎥 EM REUNIÃO até {reuniao(d).fim}{d.seller?.name ? ` · ${d.seller.name}` : ''}</div>
                           : <div className="tag-reuniao breve">🕒 Reunião em {reuniao(d).falta} min ({reuniao(d).ini}){d.seller?.name ? ` · ${d.seller.name}` : ''}</div>)}
                         <div className="title">{d.title}</div>
+                        {tagsDestaque(d).length > 0 && <div className="tags-capa">{tagsDestaque(d).map((t) => <span key={t} className={'tag-capa ' + tagCor(t)}>{/^indica/i.test(t) ? '🤝 ' : /^agendar/i.test(t) ? '📅 ' : '🔁 '}{t}</span>)}</div>}
                         {d.contrato_status === 'assinado' && <div className="tag-contrato ok" title="Contrato assinado pelo Murilo e pelo lead">✅ Contrato assinado</div>}
                         {d.contrato_status === 'enviado' && (leadAssinouEm(d, settings)
                           ? <div className="tag-contrato lead" title="O lead já assinou na Autentique; falta a assinatura do Murilo">✍️ Lead assinou · falta o Murilo</div>
