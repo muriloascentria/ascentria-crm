@@ -35,7 +35,7 @@ export default function EnviosPendentes() {
     const lista = []
     // 1) sequência (Para contatar hoje)
     if (manual) {
-      const seq = stages.filter((s) => ['inbox', 'day'].includes(s.role))
+      const seq = stages.filter((s) => ['inbox', 'day', 'followup'].includes(s.role))
       if (seq.length) {
         const deals = await todas(() => supabase.from('deals')
           .select('id, pipeline_id, stage_id, status, manual_sent_stage, contact:contacts(phone, wa_id, source, optin, marketing_opt_out)')

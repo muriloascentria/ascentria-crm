@@ -60,7 +60,8 @@ export const fillRemetente = (t = '', profile) => String(t).replace(/{{\s*remete
 export function messageStage(deal, stages) {
   const st = stages.find((s) => s.id === deal?.stage_id)
   if (!st) return null
-  if (st.role === 'day') return st
+  // Follow-up (funil eSIS): coluna com mensagem própria, fora da sequência Dia 1 → Dia 5
+  if (st.role === 'day' || st.role === 'followup') return st
   if (st.role === 'inbox') return stages.filter((s) => s.pipeline_id === st.pipeline_id && s.role === 'day').sort((a, b) => a.position - b.position)[0] || null
   return null
 }
@@ -76,7 +77,7 @@ export function podeReceber(contact) {
 /** Card esperando a mensagem do dia (ainda não enviada nesta coluna). */
 export function precisaContato(deal, stages) {
   const st = stages.find((s) => s.id === deal?.stage_id)
-  if (!st || deal.status !== 'open' || !['inbox', 'day'].includes(st.role)) return false
+  if (!st || deal.status !== 'open' || !['inbox', 'day', 'followup'].includes(st.role)) return false
   const alvo = messageStage(deal, stages)
   if (!alvo) return false
   return deal.manual_sent_stage !== alvo.id

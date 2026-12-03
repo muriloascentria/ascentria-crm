@@ -267,7 +267,9 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
     const n = String(sellers.find((x) => x.id === deal?.seller_id)?.name || '').split(' ')[0]
     return n ? `${/^(diego|murilo)$/i.test(n) ? 'o' : 'a'} ${n}` : 'nossa consultora'
   }
-  const fill = (t = '') => fillSlots(fillMeeting(fillRemetente(t, profile).replace(/{{primeiro_nome}}/g, firstName).replace(/{{nome}}/g, firstName).replace(/{{consultora}}/g, consultoraTxt()), meeting), offered)
+  // {{link_material}}: link próprio do lead para o PDF do eSIS (o card registra quando ele abre)
+  const linkMaterial = () => `${window.location.origin}/m/${String(deal?.id || '').slice(0, 8)}`
+  const fill = (t = '') => fillSlots(fillMeeting(fillRemetente(t, profile).replace(/{{link_material}}/g, linkMaterial()).replace(/{{primeiro_nome}}/g, firstName).replace(/{{nome}}/g, firstName).replace(/{{consultora}}/g, consultoraTxt()), meeting), offered)
   const pick = (q) => {
     setShowQuick(false)
     setPickedId(q.id)

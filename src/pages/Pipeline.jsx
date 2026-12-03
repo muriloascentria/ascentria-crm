@@ -340,6 +340,7 @@ export default function Pipeline() {
                           ? <div className="tag-contrato lead" title="O lead já assinou na Autentique; falta a assinatura do Murilo">✍️ Lead assinou · falta o Murilo</div>
                           : <div className="tag-contrato" title="Contrato enviado para assinatura (Autentique)">📨 Contrato enviado</div>)}
                         {d.contrato_status === 'recusado' && <div className="tag-contrato no" title="O contrato foi recusado na Autentique">⛔ Contrato recusado</div>}
+                        {d.custom?.material_aberto_em && <div className="tag-material" title={`Abriu o material do eSIS${d.custom.material_aberturas > 1 ? ` (${d.custom.material_aberturas} vezes)` : ''}`}>📄 Abriu o material{d.custom.material_aberturas > 1 ? ` · ${d.custom.material_aberturas}x` : ''}</div>}
                         {relatorioPend(d) && <div className="tag-relatorio" title="O relatório da consultoria já está pronto: abra o card e envie ao lead">📝 Relatório pronto para enviar</div>}
                         {lembretePend(d) && <div className="tag-lembrete" title="O lembrete do encontro não saiu sozinho: envie à mão (texto pronto em Atividades, dentro do card)">⚠ lembrete não enviado</div>}
                         <div className="small muted">{d.contact?.name || '—'}</div>

@@ -554,3 +554,6 @@ input[type=color] { width: 40px; height: 32px; padding: 2px; border: 1px solid v
 .tag-capa.indicacao { background: #7b3fa0; }
 .tag-capa.agendar { background: #1f6fb2; }
 .tag-capa.renovacao { background: #b7791f; }
+
+/* funil eSIS: o lead abriu o material pelo link próprio */
+.tag-material { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 600; color: #fff; background: #1f6fb2; border-radius: 6px; padding: 2px 6px; }
