@@ -122,7 +122,8 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
   const aVista = /vista/i.test(String(f.forma_pagamento || '')) || String(f.num_parcelas ?? '').trim() === '0'
   const nDeduzido = !nParc && vParc && restante > 0 && Math.abs(restante / vParc - Math.round(restante / vParc)) < 0.01 ? Math.round(restante / vParc) : null
   const cron = personalizado ? (cronPers.length ? cronPers : null) : (f.cronograma?.length ? f.cronograma : null)
-  const cronFecha = cron && total != null && Math.abs(entrada + somaCron(cron) - total) < 0.02
+  // até R$ 0,10 de diferença é arredondamento das parcelas (ex.: 2.500 + 6 × 1.582,83 = 11.996,98): conta como fechado, sem aviso
+  const cronFecha = cron && total != null && Math.abs(entrada + somaCron(cron) - total) < 0.1
   // diferença de centavos (arredondamento): só avisa, não trava a emissão
   const cronDif = cron && total != null ? r2(total - entrada - somaCron(cron)) : 0
   const cronQuase = cron && total != null && Math.abs(cronDif) < 1
