@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
   if (plat) {
     const d90 = addDias(hoje, -90)
     const desde = [mesIni, semIni, d90].sort()[0]
-    const { data: vs } = await plat.from('venda_sessoes').select('id, data_sessao, vendedor, presenca, resultado, upsell, valor_numerico, lead_nome, objecoes, objecoes2')
+    const { data: vs } = await plat.from('venda_sessoes').select('id, data_sessao, vendedor, presenca, resultado, upsell, valor_numerico, lead_nome, objecoes, objecoes2, student_id, whatsapp')
       .gte('data_sessao', desde).lt('data_sessao', mesFim > semFim ? mesFim : semFim)
     // Upsell marcado no card do CRM também conta como upsell, mesmo que o Plat ainda não tenha sido atualizado.
     const idsVenda = (vs ?? []).filter((r: any) => r.resultado === 'Vendido').map((r: any) => r.id)
@@ -154,7 +154,7 @@ Deno.serve(async (req) => {
       const { data: ds } = await admin.from('deals').select('plat_sessao_id, sessao_registro').in('plat_sessao_id', idsVenda)
       for (const d of ds ?? []) if ((d as any).sessao_registro?.upsell === true) upsellCRM.add((d as any).plat_sessao_id)
     }
-    // Cash collect do mês (caixa_lancamentos): Pix na hora + cartão por link (D+1, já sem a taxa da InfinitePay), inclui upsell.
+    // Caixa do CRM (contratos): marca os upsells/renovações e o valor dos novos contratos.
     // Upsell/renovação lançado no caixa também tira a sessão das vendas novas (pelo nome do lead), se o Plat ainda não marcou.
     const { data: cx } = await admin.from('caixa_lancamentos').select('vendedor, tipo, liquido, lead, valor_contrato').gte('data', mesIni).lt('data', mesFim)
     const sem = (t: string) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().split(/\s+/).slice(0, 2).join(' ')
@@ -231,15 +231,37 @@ Deno.serve(async (req) => {
       const p = por[n] ??= novo(n)
       p.vendas++; p.valor += valor; p.sem_sessao = (p.sem_sessao || 0) + 1
     }
+    // caixa do CRM: só conta os upsells/renovações e o valor dos novos contratos (o cash vem do financeiro do Plat, abaixo)
     for (const l of cx ?? []) {
       const vv = String((l as any).vendedor || '').split('→').map((x: string) => x.trim())
       const n = quem(vv.at(-1) || ''); if (!n || /viviane/i.test(n)) continue
       const p = por[n] ??= novo(n)
-      const v = Number((l as any).liquido) || 0
-      if ((l as any).tipo === 'upsell') {
-        p.cash_upsell += v; mes.cash_upsell += v
-        if ((l as any).valor_contrato != null) { p.upsells++; p.valor_upsell += Number((l as any).valor_contrato) || 0; mes.upsells++; mes.valor_upsell += Number((l as any).valor_contrato) || 0 }
-      } else { p.cash += v; mes.cash += v }
+      if ((l as any).tipo === 'upsell' && (l as any).valor_contrato != null) {
+        p.upsells++; p.valor_upsell += Number((l as any).valor_contrato) || 0; mes.upsells++; mes.valor_upsell += Number((l as any).valor_contrato) || 0
+      }
+    }
+    // Cash collect (pedido do Murilo em 03/12/2026): só o que a Mari lançou como PAGO no financeiro do Plat
+    // (categorias da Mentoria Essência), pago neste mês e de venda feita neste mesmo mês, para quem fechou a venda.
+    // A venda é achada pelo aluno do cliente, pelo WhatsApp (8 últimos dígitos) ou pelos dois primeiros nomes.
+    const { data: pags, error: pagErr } = await plat.from('fin_lancamentos')
+      .select('valor_pago, valor, dia_pagamento, categoria:fin_categorias(nome), cliente:registro_clientes(nome, whatsapp, student_id)')
+      .eq('tipo', 'receber').eq('pagou', true).gte('dia_pagamento', mesIni).lt('dia_pagamento', mesFim)
+    if (pagErr) console.log('financeiro do Plat:', pagErr.message)
+    const w8 = (t: string) => String(t || '').replace(/\D/g, '').slice(-8)
+    const vendasMes = (vs ?? []).filter((r: any) => r.resultado === 'Vendido' && r.data_sessao >= mesIni && r.data_sessao < mesFim)
+      .sort((a: any, b: any) => (a.data_sessao < b.data_sessao ? 1 : -1))
+    for (const pg of pags ?? []) {
+      if (!/mentoria ess[eê]ncia/i.test(String((pg as any).categoria?.nome || ''))) continue
+      const cli = (pg as any).cliente || {}
+      const venda = vendasMes.find((r: any) => (cli.student_id && r.student_id === cli.student_id)
+        || (w8(cli.whatsapp).length === 8 && w8(cli.whatsapp) === w8(r.whatsapp))
+        || (sem(cli.nome).includes(' ') && sem(cli.nome) === sem(r.lead_nome)))
+      if (!venda) continue
+      const fechou = String(venda.vendedor || '').split('→').map((x: string) => x.trim()).at(-1) || ''
+      const n = quem(fechou); if (!n || /viviane/i.test(n)) continue
+      const p = por[n] ??= novo(n)
+      const v = Number((pg as any).valor_pago ?? (pg as any).valor) || 0
+      if (ehUpsell(venda)) { p.cash_upsell += v; mes.cash_upsell += v } else { p.cash += v; mes.cash += v }
     }
     ranking = Object.values(por).map((p: any) => ({ ...p, conversao: p.sessoes ? Math.round((p.vendas - (p.sem_sessao || 0)) / p.sessoes * 1000) / 10 : 0 }))
       .sort((a: any, b: any) => b.vendas - a.vendas || b.conversao - a.conversao || b.cash - a.cash || b.valor - a.valor)

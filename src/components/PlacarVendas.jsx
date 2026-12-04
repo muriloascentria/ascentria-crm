@@ -17,6 +17,7 @@ export default function PlacarVendas({ atualizar, tipo = 'novas', mes: mesFora, 
   useEffect(() => {
     const ini = new Date(Date.UTC(mes.y, mes.m, 1, 3)) // 00:00 em Brasília
     const fim = new Date(Date.UTC(mes.y, mes.m + 1, 1, 3))
+    if (up && resumo !== undefined) return // cash do financeiro do Plat, vindo dos indicadores
     if (up) {
       const dia = (d) => new Date(d.getTime() - 3 * 3600_000).toISOString().slice(0, 10)
       supabase.from('caixa_lancamentos').select('liquido, valor_contrato').eq('tipo', 'upsell').gte('data', dia(ini)).lt('data', dia(fim))
@@ -31,9 +32,9 @@ export default function PlacarVendas({ atualizar, tipo = 'novas', mes: mesFora, 
     supabase.rpc('vendas_resumo', { p_ini: ini.toISOString(), p_fim: fim.toISOString() })
       .then(({ data, error }) => setLinhas(error ? null : data || []))
   }, [mes.y, mes.m, atualizar, up, resumo === undefined])
-  const carregando = !up && resumo === null // trocando de mês: mantém o placar e as setas na tela
-  if (!carregando && !(!up && resumo) && linhas === null) return null
-  const r = !up && resumo ? resumo : carregando ? {} : (linhas[0] || {})
+  const carregando = resumo === null // trocando de mês: mantém o placar e as setas na tela
+  if (!carregando && !resumo && linhas === null) return null
+  const r = resumo ? resumo : carregando ? {} : (linhas[0] || {})
   const total = Number(r.total || 0), vendas = Number(r.vendas || 0), entradas = Number(r.entradas || 0)
   const atual = mes.y === hoje.getFullYear() && mes.m === hoje.getMonth()
   const mudar = (d) => setMes(({ y, m }) => { const n = new Date(y, m + d, 1); return { y: n.getFullYear(), m: n.getMonth() } })

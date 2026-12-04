@@ -219,7 +219,7 @@ export default function MetasVendas({ atualizar, mes: mesSel, onMes, onDados }) 
         <div className="mv-ranking mv-upsell">
           <div className="mv-titulo">🔁 Upsell e renovação <span>do mês · quem já é mentorada</span></div>
           <div className="mv-mes">{(() => { const r = d.ranking_upsell.reduce((s, p) => s + (p.sessoes || 0), 0); return `${r} ${r === 1 ? 'reunião feita' : 'reuniões feitas'} · ` })()}{d.mes.upsells || 0} {(d.mes.upsells || 0) === 1 ? 'venda' : 'vendas'} · {fmtMoney(d.mes.valor_upsell || 0)} em contratos · {fmtMoney(d.mes.cash_upsell || 0)} de cash</div>
-          <PlacarVendas tipo="upsell" atualizar={atualizar} mes={mesSel} onMes={onMes} />
+          <PlacarVendas tipo="upsell" atualizar={atualizar} mes={mesSel} onMes={onMes} resumo={{ vendas: d.mes.upsells || 0, total: d.mes.valor_upsell || 0, entradas: d.mes.cash_upsell || 0 }} />
           <div className="mv-tabela">
             <table>
               <thead><tr><th>#</th><th>Consultor</th><th>Reuniões</th><th>Upsells</th><th>Valor do novo contrato</th><th>Cash collect</th></tr></thead>
