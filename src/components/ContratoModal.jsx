@@ -120,10 +120,10 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
   const restante = total != null ? Math.round((total - entrada) * 100) / 100 : null
   // à vista: forma de pagamento "à vista" ou nº de parcelas digitado como 0 → 0 parcelas é permitido
   const aVista = /vista/i.test(String(f.forma_pagamento || '')) || String(f.num_parcelas ?? '').trim() === '0'
-  const nDeduzido = !nParc && vParc && restante > 0 && Math.abs(restante / vParc - Math.round(restante / vParc)) < 0.01 ? Math.round(restante / vParc) : null
+  const nDeduzido = !nParc && vParc && restante > 0 && Math.round(restante / vParc) >= 1 && Math.abs(restante - Math.round(restante / vParc) * vParc) < 1 ? Math.round(restante / vParc) : null
   const cron = personalizado ? (cronPers.length ? cronPers : null) : (f.cronograma?.length ? f.cronograma : null)
-  // até R$ 0,10 de diferença é arredondamento das parcelas (ex.: 2.500 + 6 × 1.582,83 = 11.996,98): conta como fechado, sem aviso
-  const cronFecha = cron && total != null && Math.abs(entrada + somaCron(cron) - total) < 0.1
+  // até R$ 1,00 de diferença é arredondamento das parcelas (ex.: 2.500 + 6 × 1.582,83 = 11.996,98): conta como fechado, sem aviso
+  const cronFecha = cron && total != null && Math.abs(entrada + somaCron(cron) - total) < 1
   // diferença de centavos (arredondamento): só avisa, não trava a emissão
   const cronDif = cron && total != null ? r2(total - entrada - somaCron(cron)) : 0
   const cronQuase = cron && total != null && Math.abs(cronDif) < 1
@@ -135,6 +135,9 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
       if (!(vParc > 0)) return setErro('Informe o valor de cada parcela para calcular.')
       const { k, sobra } = calcIguais(restante, vParc)
       if (k < 1) return setErro(`A parcela de ${brl(vParc)} é maior que o valor que falta (${brl(restante)}).`)
+      // diferença de até R$ 1,00 é arredondamento de centavos (Murilo, 04/12/2026): fecha com parcelas iguais, sem perguntar
+      const nPerto = Math.round(restante / vParc)
+      if (nPerto >= 1 && Math.abs(restante - nPerto * vParc) < 1) { setF((x) => ({ ...x, num_parcelas: String(nPerto), cronograma: null })); return }
       if (sobra < 0.01) { setF((x) => ({ ...x, num_parcelas: String(k), cronograma: null })); return }
       setOpcoes({ k, sobra, v: vParc })
       return
@@ -147,7 +150,7 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
     if (!c) return setErro('Com esses valores passaria de 120 parcelas. Aumente a parcela inicial ou o aumento.')
     setF((x) => ({ ...x, cronograma: c, num_parcelas: String(nCron(c)), valor_parcela: brl(c[0].valor) }))
   }
-  const parcelaConfere = sugestaoParcela == null || !f.valor_parcela || Math.abs((num(f.valor_parcela) ?? 0) - sugestaoParcela) < 0.05
+  const parcelaConfere = sugestaoParcela == null || !f.valor_parcela || Math.abs(((num(f.valor_parcela) ?? 0) - sugestaoParcela) * (nParc || 1)) < 1
 
   // 1º passo: confere os dados e mostra o resumo para a consultora revisar com o lead (nada é enviado ainda)
   const [revisar, setRevisar] = useState(null)
