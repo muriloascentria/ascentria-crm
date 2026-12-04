@@ -80,7 +80,8 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
     const hoje = hojeISO()
     return {
       nome: contato?.name || deal.title || '', email: '', cpf: '', endereco: '', bairro: '', cidade_uf: '',
-      valor_total: 'R$ 11.997,00', forma_pagamento: 'Pix + cartão de crédito', entrada: '', num_parcelas: '', valor_parcela: '', vencimentos: '', clausula_especial: '',
+      // condição oficial da Mentoria (Murilo, 04/12/2026): entrada de R$ 2.500 + 6x de R$ 1.582,83 (já vem preenchida; dá para mudar)
+      valor_total: 'R$ 11.997,00', forma_pagamento: 'Pix + cartão de crédito', entrada: 'R$ 2.500,00', num_parcelas: '6', valor_parcela: 'R$ 1.582,83', parcelamento: 'iguais', vencimentos: '', clausula_especial: '',
       data: hoje, vigencia_inicio: hoje.slice(0, 7), vigencia_fim: maisUmAno(hoje.slice(0, 7)),
       ...(salvo || {}),
     }
