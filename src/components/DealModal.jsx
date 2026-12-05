@@ -137,11 +137,11 @@ export default function DealModal({ deal, defaults = {}, onClose, onSaved, onMar
                 {fone && <div className="small muted">{fone}</div>}
                 <div className="row wrap" style={{ gap: 4, marginTop: 2 }}>
                   {contato?.marketing_opt_out && (
-                    <span className="tag-contrato no" title={`Não recebe mensagens automáticas de marketing${contato.opt_out_motivo ? ` · ${contato.opt_out_motivo}` : ''}${contato.opt_out_at ? ` · desde ${fmtDate(contato.opt_out_at)}` : ''}`}>🚫 não recebe marketing</span>
+                    <span className="tag-contrato no" title={`Não recebe mensagens automáticas de marketing${contato.opt_out_motivo ? ` · ${contato.opt_out_motivo}` : ''}${contato.opt_out_at ? ` · desde ${fmtDate(contato.opt_out_at)}` : ''}`}>não recebe marketing</span>
                   )}
                   {contato?.optin && (
                     <span className="tag-contrato" title={contato.optin.texto ? `Texto que o lead viu: "${contato.optin.texto}"` : ''}>
-                      ✅ autorizou{contato.optin.canal ? ` · ${contato.optin.canal}` : ''}{contato.optin.em ? ` · ${fmtDate(contato.optin.em)}` : ''}
+                      autorizou{contato.optin.canal ? ` · ${contato.optin.canal}` : ''}{contato.optin.em ? ` · ${fmtDate(contato.optin.em)}` : ''}
                     </span>
                   )}
                 </div>
