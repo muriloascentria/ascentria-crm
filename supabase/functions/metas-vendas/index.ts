@@ -139,14 +139,17 @@ Deno.serve(async (req) => {
   const plat = platClient()
   let semana = { realizadas: 0, vendas: 0 }, mes = { realizadas: 0, vendas: 0, valor: 0, cash: 0, upsells: 0, valor_upsell: 0, cash_upsell: 0 }
   let ranking: any[] = [], ranking_upsell: any[] = []
+  const outros: any = { metodo: null, esis: null }
   let realizadasAntes = 0
   const comparecimento = { semana: { show: 0, noshow: 0 }, mes: { show: 0, noshow: 0 } }
   const objecoes: any = { mes: null, mes_upsell: null, d90: null, d90_upsell: null }
   if (plat) {
     const d90 = addDias(hoje, -90)
     const desde = [mesIni, semIni, d90].sort()[0]
-    const { data: vs } = await plat.from('venda_sessoes').select('id, data_sessao, vendedor, presenca, resultado, upsell, valor_numerico, lead_nome, objecoes, objecoes2, student_id, whatsapp')
+    const { data: vsTodas } = await plat.from('venda_sessoes').select('id, data_sessao, vendedor, presenca, resultado, upsell, valor_numerico, lead_nome, objecoes, objecoes2, student_id, whatsapp, produto')
       .gte('data_sessao', desde).lt('data_sessao', mesFim > semFim ? mesFim : semFim)
+    // só sessões da Mentoria: demonstração do eSIS, Método e Pós ficam fora das reuniões, vendas e conversão (04/12/2026)
+    const vs = (vsTodas ?? []).filter((r: any) => !r.produto || /mentoria/i.test(r.produto))
     // Upsell marcado no card do CRM também conta como upsell, mesmo que o Plat ainda não tenha sido atualizado.
     const idsVenda = (vs ?? []).filter((r: any) => r.resultado === 'Vendido').map((r: any) => r.id)
     const upsellCRM = new Set<string>()
@@ -263,6 +266,29 @@ Deno.serve(async (req) => {
       const v = Number((pg as any).valor_pago ?? (pg as any).valor) || 0
       if (ehUpsell(venda)) { p.cash_upsell += v; mes.cash_upsell += v } else { p.cash += v; mes.cash += v }
     }
+    // Outros produtos (sem ranking): Método Essência e eSIS (pedido do Murilo em 04/12/2026)
+    //  - Método Essência: vendas lançadas pela Mari no financeiro do Plat neste mês (cada grupo de parcelas = 1 venda);
+    //  - eSIS: cards que foram para "Comprou eSIS" no CRM neste mês (valor do card);
+    //  - cash dos dois: o que foi pago neste mês, das vendas lançadas neste mês no financeiro (categorias Método Essência / Sistema eSIS).
+    const { data: finNovos, error: finErr } = await plat.from('fin_lancamentos')
+      .select('id, grupo_id, valor, valor_pago, pagou, dia_pagamento, categoria:fin_categorias(nome)')
+      .eq('tipo', 'receber').gte('created_at', meiaNoiteSP(mesIni)).lt('created_at', meiaNoiteSP(mesFim))
+    if (finErr) console.log('outros produtos:', finErr.message)
+    const prodFin = (re: RegExp) => {
+      const ls = (finNovos ?? []).filter((l: any) => re.test(String(l.categoria?.nome || '')))
+      const grupos = new Set(ls.map((l: any) => l.grupo_id || l.id))
+      const pagoMes = ls.filter((l: any) => l.pagou && l.dia_pagamento >= mesIni && l.dia_pagamento < mesFim)
+      return { vendas: grupos.size, valor: ls.reduce((t: number, l: any) => t + (Number(l.valor) || 0), 0), cash: pagoMes.reduce((t: number, l: any) => t + (Number(l.valor_pago ?? l.valor) || 0), 0) }
+    }
+    outros.metodo = prodFin(/m[eé]todo ess[eê]ncia/i)
+    const esisFin = prodFin(/esis/i)
+    const { data: esisWon } = await admin.from('stages').select('id').eq('pipeline_id', 'a465af9b-4756-47d0-9de5-8990ebe32f50').eq('kind', 'won')
+    const { data: esisHist } = esisWon?.length ? await admin.from('deal_stage_history').select('deal_id, changed_at')
+      .in('to_stage_id', esisWon.map((x: any) => x.id)).gte('changed_at', meiaNoiteSP(mesIni)).lt('changed_at', meiaNoiteSP(mesFim)) : { data: [] }
+    const esisIds = [...new Set((esisHist ?? []).map((h: any) => h.deal_id))]
+    const { data: esisDeals } = esisIds.length ? await admin.from('deals').select('id, title, value, status').in('id', esisIds) : { data: [] }
+    const esisOk = (esisDeals ?? []).filter((x: any) => x.status === 'won' && !/teste/i.test(x.title || ''))
+    outros.esis = { vendas: esisOk.length, valor: esisOk.reduce((t: number, x: any) => t + (Number(x.value) || 0), 0), cash: esisFin.cash }
     ranking = Object.values(por).map((p: any) => ({ ...p, conversao: p.sessoes ? Math.round((p.vendas - (p.sem_sessao || 0)) / p.sessoes * 1000) / 10 : 0 }))
       .sort((a: any, b: any) => b.vendas - a.vendas || b.conversao - a.conversao || b.cash - a.cash || b.valor - a.valor)
     ranking_upsell = Object.values(por).map((p: any) => ({ nome: p.nome, sessoes: p.sessoes_upsell, upsells: p.upsells, valor: p.valor_upsell, cash: p.cash_upsell }))
@@ -286,6 +312,6 @@ Deno.serve(async (req) => {
         hoje, semana_ini: wIni, leads, agendadas, realizadas: semana.realizadas, vendas_semana: semana.vendas, vendas_mes: mes.vendas, metas } })
     } catch (e) { console.log('plat metas:', String(e)) }
   }
-  return json({ hoje, atual, mes_ref: mesPedido, semana_ini: wIni, metas, mes_ini: mesIni, leads, agendadas, semana, mes, ranking, ranking_upsell,
+  return json({ hoje, atual, mes_ref: mesPedido, semana_ini: wIni, metas, mes_ini: mesIni, leads, agendadas, semana, mes, ranking, ranking_upsell, outros,
     comparecimento: { semana: taxa(comparecimento.semana), mes: taxa(comparecimento.mes) }, objecoes, plat: !!plat })
 })

@@ -123,6 +123,21 @@ export function RankingVendas({ mes }) {
         <TabelaRanking cols={['Reuniões', 'Vendas', 'Contrato', 'Cash']}
           linhas={ups.map((p) => ({ nome: p.nome, tem: p.valor + (p.cash || 0) > 0 || (p.sessoes || 0) > 0, vals: [p.sessoes || 0, p.upsells, num(p.valor), num(p.cash || 0)] }))} />
       </div>
+      {/* Outros produtos (sem ranking e sem consultor), pedido do Murilo em 04/12/2026 */}
+      {d.outros && (d.outros.metodo || d.outros.esis) && (
+        <div className="rk-bloco">
+          <h2>📦 Outros produtos</h2>
+          <div className="rk-tab" style={{ gridTemplateColumns: 'minmax(80px, 1fr) auto auto auto' }}>
+            <span className="rk-h">Produto</span><span className="rk-h rk-n">Vendas</span><span className="rk-h rk-n">Contrato</span><span className="rk-h rk-n">Cash</span>
+            {[['Método Essência', d.outros.metodo], ['eSIS', d.outros.esis]].filter(([, o]) => o).map(([nome, o]) => (
+              <div key={nome} className="rk-row">
+                <b className="rk-nome">{nome}</b>
+                <span className="rk-n">{o.vendas || 0}</span><span className="rk-n">{num(o.valor)}</span><span className="rk-n">{num(o.cash)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

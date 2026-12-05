@@ -12,7 +12,8 @@ const FECHADORES = ['Adriana', 'Carmem', 'Diego']
 const sessaoDe = (v) => String(v || '').split('→')[0].trim()
 const fechouCom = (v) => (String(v || '').split('→')[1] || '').trim()
 const juntar = (sessao, fechou) => (fechou && fechou !== sessao ? `${sessao} → ${fechou}` : sessao)
-const PRODUTOS = ['Mentoria Essência', 'Pós-Graduação']
+const PRODUTOS = ['Mentoria Essência', 'eSIS', 'Método Essência', 'Pós-Graduação']
+const PIPE_ESIS = 'a465af9b-4756-47d0-9de5-8990ebe32f50' // demonstração do eSIS não é sessão da Mentoria
 const FORMATOS = ['Videochamada', 'Videochamada e WhatsApp', 'WhatsApp']
 const PRESENCAS = ['Show', 'No-show']
 const RESULTADOS = ['Vendido', 'Não vendido', 'Incompleto', 'Desqualificado']
@@ -50,7 +51,7 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
       lead: contato?.name || deal.title || '',
       whatsapp: contato?.wa_id ? '+' + contato.wa_id : contato?.phone || '',
       vendedor: naLista(primeiroNome(vendedora), VENDEDORES) || naLista(primeiroNome(profile.full_name), VENDEDORES),
-      produto: 'Mentoria Essência', upsell: false, formato: 'Videochamada', presenca: '', resultado: '',
+      produto: deal.pipeline_id === PIPE_ESIS ? 'eSIS' : 'Mentoria Essência', upsell: false, formato: 'Videochamada', presenca: '', resultado: '',
       valor: '', objecao1: '', objecao2: '', observacoes: '', contrato: '', video, transcricao,
     }
   })
