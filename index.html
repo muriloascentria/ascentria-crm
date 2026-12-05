@@ -423,6 +423,12 @@ document.addEventListener('dragend', () => { drag = null; document.querySelector
 document.addEventListener('dragover', (e) => { const c = e.target.closest?.('.col'); if (!c || !drag) return; e.preventDefault(); document.querySelectorAll('.col.over').forEach((x) => x !== c && x.classList.remove('over')); c.classList.add('over') })
 document.addEventListener('drop', (e) => { const c = e.target.closest?.('.col'); if (!c || !drag) return; e.preventDefault(); const l = S.leads.find((x) => x.id === drag); if (l && l.stage !== c.dataset.stage) { setStage(l, c.dataset.stage); toast(`${first(l.name)}: ${stage(c.dataset.stage).name}`) } drag = null; render() })
 /* ------------------------------------------------ entrada */
+const ptErr = (m = '') => /security purposes|rate limit/i.test(m) ? 'Aguarde 1 minuto antes de pedir de novo. Se você já criou o acesso, confira o seu e-mail (e a caixa de spam) e clique no link de confirmação.'
+  : /already registered/i.test(m) ? 'Este e-mail já tem acesso criado. Use "Entrar" ou "Esqueci a senha".'
+  : /Invalid login credentials/i.test(m) ? 'E-mail ou senha incorretos.'
+  : /Email not confirmed/i.test(m) ? 'Falta confirmar o seu e-mail: clique no link que enviamos (confira também o spam).'
+  : /Password should be/i.test(m) ? 'A senha precisa ter pelo menos 8 caracteres.'
+  : m
 const A = $('#auth')
 function showAuth(html) { $('#app').hidden = true; $('#tabbar').hidden = true; A.hidden = false; A.innerHTML = `<div class="card"><div class="logo">${logo()}</div><h1>CRM - Clínica Rosangela Schwarz</h1>${html}</div>` }
 function loginView(note = '', err = '') {
@@ -431,7 +437,7 @@ function loginView(note = '', err = '') {
   <div class="field"><label for="lp">Senha</label><input class="input" id="lp" type="password" autocomplete="current-password" required minlength="6"></div>
   <button class="btn primary">Entrar</button></form>
   <div class="row" style="justify-content:space-between"><button class="linkbtn" id="go-sign">Primeiro acesso</button><button class="linkbtn" id="go-reset">Esqueci a senha</button></div>`)
-  $('#lf').onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email: $('#le').value.trim(), password: $('#lp').value }); if (error) loginView('', error.message === 'Invalid login credentials' ? 'E-mail ou senha incorretos.' : error.message === 'Email not confirmed' ? 'Confirme o seu e-mail pelo link que enviamos antes de entrar.' : error.message) }
+  $('#lf').onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email: $('#le').value.trim(), password: $('#lp').value }); if (error) loginView('', ptErr(error.message)) }
   $('#go-sign').onclick = signView; $('#go-reset').onclick = resetView
 }
 function signView() {
@@ -440,16 +446,16 @@ function signView() {
   <div class="field"><label for="sp">Crie uma senha (mínimo 8 caracteres)</label><input class="input" id="sp" type="password" autocomplete="new-password" required minlength="8"></div>
   <button class="btn primary">Criar acesso</button></form><button class="linkbtn" id="back">Voltar para entrar</button>`)
   $('#back').onclick = () => loginView()
-  $('#sf').onsubmit = async (e) => { e.preventDefault(); const { data, error } = await sb.auth.signUp({ email: $('#se').value.trim(), password: $('#sp').value, options: { emailRedirectTo: location.origin } }); if (error) return loginView('', error.message); if (data.session) return boot(); loginView('Enviamos um link de confirmação para o seu e-mail. Clique nele e depois entre aqui.') }
+  $('#sf').onsubmit = async (e) => { e.preventDefault(); const { data, error } = await sb.auth.signUp({ email: $('#se').value.trim(), password: $('#sp').value, options: { emailRedirectTo: location.origin } }); if (error) return loginView('', ptErr(error.message)); if (data.session) return boot(); loginView('Acesso criado! Enviamos um link de confirmação para o seu e-mail (confira também o spam). Clique nele e depois entre aqui com a senha que você criou.') }
 }
 function resetView() {
   showAuth(`<form id="rf" style="display:flex;flex-direction:column;gap:12px"><div class="field"><label for="re">E-mail</label><input class="input" id="re" type="email" required autofocus></div><button class="btn primary">Enviar link para criar nova senha</button></form><button class="linkbtn" id="back">Voltar para entrar</button>`)
   $('#back').onclick = () => loginView()
-  $('#rf').onsubmit = async (e) => { e.preventDefault(); await sb.auth.resetPasswordForEmail($('#re').value.trim(), { redirectTo: location.origin }); loginView('Se esse e-mail tiver acesso, você vai receber um link para criar uma nova senha.') }
+  $('#rf').onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.resetPasswordForEmail($('#re').value.trim(), { redirectTo: location.origin }); if (error) return loginView('', ptErr(error.message)); loginView('Se esse e-mail tiver acesso, você vai receber um link para criar uma nova senha.') }
 }
 function newPassView() {
   showAuth(`<form id="np" style="display:flex;flex-direction:column;gap:12px"><div class="field"><label for="npw">Nova senha (mínimo 8 caracteres)</label><input class="input" id="npw" type="password" autocomplete="new-password" required minlength="8" autofocus></div><button class="btn primary">Salvar nova senha</button></form>`)
-  $('#np').onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: $('#npw').value }); if (error) return toast(error.message, true); toast('Senha alterada'); boot() }
+  $('#np').onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: $('#npw').value }); if (error) return toast(ptErr(error.message), true); toast('Senha alterada'); boot() }
 }
 let booted = false, chan = null
 async function boot() {
