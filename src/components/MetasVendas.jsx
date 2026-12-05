@@ -77,6 +77,9 @@ function Objecoes({ titulo, mes, d90 }) {
 }
 
 /** Só os dois rankings do mês (vendas novas e upsell/renovação), para o Painel: uma linha por consultor, sem rolar para o lado. */
+// Upgrade/upsell/renovação: a Adriana não faz esse trabalho e sai do ranking (Murilo, 04/12/2026)
+const rankUpsell = (l) => (l || []).filter((p) => !/^adriana/i.test(String(p.nome || '')))
+
 function TabelaRanking({ cols, linhas }) {
   // uma linha por consultor, tudo na mesma linha (cabe no celular): medalha, nome e os números
   return (
@@ -109,7 +112,7 @@ export function RankingVendas({ mes }) {
   // valores em reais sem o "R$" e sem centavos, para caber na linha (o título da coluna diz que é R$)
   const num = (v) => Math.round(Number(v) || 0).toLocaleString('pt-BR')
   const novas = [...(d.ranking || [])].map(convSessoes).sort(ordemRanking)
-  const ups = d.ranking_upsell || []
+  const ups = rankUpsell(d.ranking_upsell)
   return (
     <div className="rk">
       <div className="rk-bloco">
@@ -230,16 +233,16 @@ export default function MetasVendas({ atualizar, mes: mesSel, onMes, onDados }) 
         </div>
       )}
       {d.objecoes && <Objecoes titulo="Objeções nas vendas novas" mes={d.objecoes.mes} d90={d.objecoes.d90} />}
-      {d.ranking_upsell?.length > 0 && (
+      {rankUpsell(d.ranking_upsell).length > 0 && (
         <div className="mv-ranking mv-upsell">
           <div className="mv-titulo">🔁 Upsell e renovação <span>do mês · quem já é mentorada</span></div>
-          <div className="mv-mes">{(() => { const r = d.ranking_upsell.reduce((s, p) => s + (p.sessoes || 0), 0); return `${r} ${r === 1 ? 'reunião feita' : 'reuniões feitas'} · ` })()}{d.mes.upsells || 0} {(d.mes.upsells || 0) === 1 ? 'venda' : 'vendas'} · {fmtMoney(d.mes.valor_upsell || 0)} em contratos · {fmtMoney(d.mes.cash_upsell || 0)} de cash</div>
+          <div className="mv-mes">{(() => { const r = rankUpsell(d.ranking_upsell).reduce((s, p) => s + (p.sessoes || 0), 0); return `${r} ${r === 1 ? 'reunião feita' : 'reuniões feitas'} · ` })()}{d.mes.upsells || 0} {(d.mes.upsells || 0) === 1 ? 'venda' : 'vendas'} · {fmtMoney(d.mes.valor_upsell || 0)} em contratos · {fmtMoney(d.mes.cash_upsell || 0)} de cash</div>
           <PlacarVendas tipo="upsell" atualizar={atualizar} mes={mesSel} onMes={onMes} resumo={{ vendas: d.mes.upsells || 0, total: d.mes.valor_upsell || 0, entradas: d.mes.cash_upsell || 0 }} />
           <div className="mv-tabela">
             <table>
               <thead><tr><th>#</th><th>Consultor</th><th>Reuniões</th><th>Upsells</th><th>Valor do novo contrato</th><th>Cash collect</th></tr></thead>
               <tbody>
-                {d.ranking_upsell.map((p, i) => (
+                {rankUpsell(d.ranking_upsell).map((p, i) => (
                   <tr key={p.nome} className={i === 0 && p.valor > 0 ? 'lider' : ''}>
                     <td>{medalha(i, p.valor > 0)}</td>
                     <td><b>{p.nome}</b></td>
