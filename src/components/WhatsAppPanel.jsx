@@ -16,7 +16,7 @@ import { isManual, waLink, abrirWhatsApp, stageText, messageStage, podeReceber, 
 /** Conversa de WhatsApp de um contato (com envio). deal opcional para vincular e calcular a janela de 24h. */
 const TODOS = '__todos'
 
-export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged, header, stageId, onAbrirSessao }) {
+export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged, header, topo, stageId, onAbrirSessao }) {
   const { toast, settings, waNumbers, sellers, stages, profile } = useApp()
   const manual = isManual(settings)
   const via = waNumbers.find((n) => n.id === deal?.wa_number_id) || waNumbers.find((n) => n.is_default) || waNumbers[0]
@@ -622,6 +622,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
   return (
     <div className="card-guiado stack">
       {header}
+      {topo}
       {deal?.id && (
         <div className="acoes-topo">
           <button type="button" className={`btn acao-topo${deal.contrato_status === 'assinado' ? ' ok' : ''}`} onClick={() => setContratoAberto(true)} title="Gerar, conferir e enviar o contrato da Mentoria Essência">

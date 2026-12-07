@@ -565,3 +565,11 @@ input[type=color] { width: 40px; height: 32px; padding: 2px; border: 1px solid v
 .relatorio-consultor .rc-lista { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .relatorio-consultor ul.rc-lista { list-style: none; padding-left: 0; }
 .relatorio-consultor .rc-caixa { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: color-mix(in srgb, var(--accent, #ab6f30) 7%, var(--surface, #fff)); }
+
+/* Feedback para o consultor: no topo do card, chamativo */
+.secao.secao-feedback { border: 2px solid var(--accent, #ab6f30); background: color-mix(in srgb, var(--accent, #ab6f30) 12%, var(--surface, #fff)); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent, #ab6f30) 25%, transparent); }
+.secao-feedback .secao-head { min-height: 56px; }
+.secao-feedback .secao-ico { font-size: 1.4rem; }
+.secao-feedback .secao-tit { font-family: 'Exo 2', sans-serif; font-weight: 700; font-size: 1.08rem; color: var(--accent, #ab6f30); }
+.secao-feedback .secao-res { color: var(--text, #2b2b2b); font-weight: 600; }
+.secao-feedback.on .secao-body { background: var(--surface, #fff); border-radius: 0 0 8px 8px; padding-top: 12px; }

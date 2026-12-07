@@ -23,13 +23,13 @@ export function faltaParaRelatorio(deal) {
 export function resumoRelatorio(deal) {
   if (deal?.sessao_registro?.presenca === 'No-show' && deal?.sessao_salva_em) return 'lead não compareceu'
   if (faltaParaRelatorio(deal).length) return '🔒 abre depois do registro'
-  return deal?.auditoria_pronta_em ? '✓ pronto' : '⏳ em preparo'
+  return deal?.auditoria_pronta_em ? '✨ pronto · toque para ler' : '⏳ em preparo'
 }
 
 const Min = ({ m }) => (m ? <span className="muted"> ({m})</span> : null)
 
 /**
- * Seção "Relatório do consultor" do card: análise da reunião feita a partir da transcrição e da inteligência de
+ * Seção "Feedback para o consultor" do card: análise da reunião feita a partir da transcrição e da inteligência de
  * vendas (roteiro obrigatório, vendas efetivadas, encontros diários). Escrita pela tarefa agendada
  * "Relatório do consultor (eCRM)" em deals.auditoria. Travada até o registro da sessão estar completo.
  */
@@ -47,20 +47,20 @@ export default function RelatorioConsultor({ deal }) {
   if (falta.length) {
     return (
       <div className="small">
-        🔒 O relatório abre depois que a sessão for registrada na seção <b>Registro da sessão</b>. Falta preencher: {falta.join(', ')}.
+        🔒 O feedback abre depois que a sessão for registrada na seção <b>Registro da sessão</b>. Falta preencher: {falta.join(', ')}.
       </div>
     )
   }
-  if (d.sessao_registro?.presenca === 'No-show') return <div className="small muted">Sem relatório: a lead não compareceu à reunião.</div>
+  if (d.sessao_registro?.presenca === 'No-show') return <div className="small muted">Sem feedback: a lead não compareceu à reunião.</div>
   const a = d.auditoria
   if (!a) {
     return (
       <div className="small">
         {d.auditoria_erro
-          ? <>Não foi possível gerar o relatório: {d.auditoria_erro}</>
+          ? <>Não foi possível gerar o feedback: {d.auditoria_erro}</>
           : !d.sessao_registro?.transcricao
-            ? <>⏳ Aguardando a transcrição da reunião. Assim que o Google anexar, o relatório fica pronto em até 1 hora.</>
-            : <>⏳ O relatório está sendo preparado e fica pronto em até 1 hora depois do registro (entre 8h e 23h).</>}
+            ? <>⏳ Aguardando a transcrição da reunião. Assim que o Google anexar, o feedback fica pronto em até 1 hora.</>
+            : <>⏳ O feedback está sendo preparado e fica pronto em até 1 hora depois do registro (entre 8h e 23h).</>}
       </div>
     )
   }

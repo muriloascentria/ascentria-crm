@@ -27,7 +27,13 @@ function DocsPendentes({ dealId }) {
   if (!itens.length) return null
   return itens.map((a) => {
     const link = (a.description.match(/https:\/\/(?:docs|drive)\.google\.com\/\S+/) || [])[0]
-    return (
+    const feedbackConsultor = deal?.id && (deal.meeting_date || deal.sessao_salva_em) ? (
+    <Secao id="sec-relatorio-consultor" className="secao-feedback" icone="🎯" titulo="Feedback para o consultor" resumo={resumoRelatorio(deal)}>
+      <RelatorioConsultor deal={deal} />
+    </Secao>
+  ) : null
+
+  return (
       <div key={a.id} className="passo doc-pendente">
         <div className="passo-tit">{a.title}</div>
         <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{a.description.replace(link, '').replace(/^[^\n]*:\s*\n+/, '').trim()}</div>
@@ -131,6 +137,7 @@ export default function DealModal({ deal, defaults = {}, onClose, onSaved, onMar
         <WhatsAppPanel contactId={deal.contact_id} deal={deal} onSent={onSaved} stageId={f.stage_id}
           onAbrirSessao={() => { setAbrirSessao((n) => n + 1); setTimeout(() => document.getElementById('sec-sessao')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }}
           onStageChanged={(id) => set('stage_id', id)}
+          topo={feedbackConsultor}
           header={
             <div className="deal-head">
               <div className="grow" style={{ minWidth: 0 }}>
@@ -162,11 +169,7 @@ export default function DealModal({ deal, defaults = {}, onClose, onSaved, onMar
           <Secao id="sec-sessao" icone="📝" titulo="Registro da sessão" resumo={deal.sessao_salva_em ? `✓ salvo em ${fmtDate(deal.sessao_salva_em)}` : 'depois da consultoria'} abrir={abrirSessao}>
             <SessaoRegistro deal={deal} contato={contato} onSaved={onSaved} stageId={f.stage_id} onStageChanged={(id) => set('stage_id', id)} />
           </Secao>
-          {(deal.meeting_date || deal.sessao_salva_em) && (
-            <Secao id="sec-relatorio-consultor" icone="🎯" titulo="Relatório do consultor" resumo={resumoRelatorio(deal)}>
-              <RelatorioConsultor deal={deal} />
-            </Secao>
-          )}
+          {!deal.contact_id && feedbackConsultor}
           <Secao icone="🗂" titulo="Dados do negócio" resumo={[f.value ? `R$ ${Number(f.value).toLocaleString('pt-BR')}` : null, userName(f.owner_id) || null].filter(Boolean).join(' · ') || 'valor, responsável, campos'} aberta={!deal.contact_id}>
         <form id="dealform" onSubmit={save} className="stack" style={{ gap: 12 }}>
             <Field label="Título"><input className="input" value={f.title} onChange={(e) => set('title', e.target.value)} required autoFocus={!deal?.id} /></Field>
