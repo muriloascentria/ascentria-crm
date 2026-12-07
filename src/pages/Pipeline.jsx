@@ -303,7 +303,7 @@ export default function Pipeline() {
             const ts = (v) => (v ? Date.parse(v) : 0)
             // Recebidos (entrada): sempre quem chegou por último no topo (pedido do Murilo em 30/11/2026).
             // "Chegou" = quando o card entrou nesta coluna (o mesmo dos "dias nesta coluna"); lead antigo que voltou conta como novo.
-            const items = filtered.filter((d) => d.stage_id === s.id).sort(s.role === 'inbox'
+            const items = filtered.filter((d) => d.stage_id === s.id).sort(s.role === 'inbox' || s.role === 'responsive'
               ? (a, b) => ts(b.stage_entered_at || b.created_at) - ts(a.stage_entered_at || a.created_at) || ts(b.created_at) - ts(a.created_at)
               : (a, b) => (Number(isUnread(b)) - Number(isUnread(a)))
                 || (fechamento ? ts(b.closed_at) - ts(a.closed_at) : ts(b.last_inbound_at) - ts(a.last_inbound_at)))
