@@ -25,14 +25,16 @@ alter table public.inteligencia_vendas enable row level security;
 drop policy if exists inteligencia_vendas_ler on public.inteligencia_vendas;
 create policy inteligencia_vendas_ler on public.inteligencia_vendas for select to authenticated using (public.is_manager_or_admin());
 
--- Fila: sessões com registro completo, lead presente, transcrição disponível e ainda sem relatório.
+-- Fila: sessões com registro completo, lead presente e ainda sem relatório (a tarefa confere a transcrição certa
+-- nos anexos da reunião: o link do registro às vezes é de outra reunião).
 create or replace view public.auditoria_pendentes with (security_invoker = true) as
 select d.id, d.title, d.meeting_date, d.sessao_salva_em,
   d.sessao_registro->>'vendedor' as consultor, d.sessao_registro->>'lead' as lead,
   d.sessao_registro->>'resultado' as resultado,
   coalesce(nullif(d.sessao_registro->>'transcricao', ''), '') as transcricao,
   coalesce(nullif(d.sessao_registro->>'transcricao2', ''), '') as transcricao2,
-  d.sessao_registro->'partes_extras' as partes_extras
+  d.sessao_registro->'partes_extras' as partes_extras,
+  d.meeting_files
 from public.deals d
 where d.sessao_salva_em is not null
   and d.auditoria is null
@@ -41,6 +43,5 @@ where d.sessao_salva_em is not null
   and coalesce(d.sessao_registro->>'resultado', '') <> ''
   and coalesce(btrim(d.sessao_registro->>'objecao1'), '') <> ''
   and coalesce(btrim(d.sessao_registro->>'observacoes'), '') <> ''
-  and coalesce(d.sessao_registro->>'transcricao', '') <> ''
   and d.sessao_salva_em > now() - interval '7 days';
 revoke all on public.auditoria_pendentes from anon, authenticated;
