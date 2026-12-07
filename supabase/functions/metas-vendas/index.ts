@@ -68,6 +68,9 @@ function tipoObjecao(texto: string) {
   for (const [nome, re] of TIPOS_OBJECAO) if (!(fala && nome.startsWith('Registrou')) && re.test(t)) return nome
   return 'Sem tipo identificado'
 }
+// Venda que conta para a consultora: Vendido e não cancelada nos 7 dias da garantia ("Cancelou" é o valor antigo).
+// Contrato cancelado depois da garantia continua contando (07/12/2026).
+const vendaConta = (r: any) => r?.resultado === 'Vendido' && !['Cancelou', 'Cancelou nos 7 dias'].includes(String(r?.garantia ?? '').trim())
 function resumoObjecoes(linhas: any[]) {
   const cont: Record<string, { total: number; contornadas: number; exemplos: any[] }> = {}
   let total = 0, sessoes = 0
@@ -77,7 +80,7 @@ function resumoObjecoes(linhas: any[]) {
     sessoes++
     for (const t of textos) {
       const k = tipoObjecao(t); const c = cont[k] ??= { total: 0, contornadas: 0, exemplos: [] }
-      c.total++; total++; if (r.resultado === 'Vendido') c.contornadas++
+      c.total++; total++; if (vendaConta(r)) c.contornadas++
       // o que foi escrito, para treinar em cima dos casos reais
       c.exemplos.push({ lead: String(r.lead_nome || '').replace(/[,\s]+$/, ''), vendedor: r.vendedor, data: r.data_sessao, resultado: r.resultado, texto: String(t).trim().slice(0, 400) })
     }
@@ -146,7 +149,7 @@ Deno.serve(async (req) => {
   if (plat) {
     const d90 = addDias(hoje, -90)
     const desde = [mesIni, semIni, d90].sort()[0]
-    const { data: vsTodas } = await plat.from('venda_sessoes').select('id, data_sessao, vendedor, presenca, resultado, upsell, valor_numerico, lead_nome, objecoes, objecoes2, student_id, whatsapp, produto')
+    const { data: vsTodas } = await plat.from('venda_sessoes').select('id, data_sessao, vendedor, presenca, resultado, garantia, upsell, valor_numerico, lead_nome, objecoes, objecoes2, student_id, whatsapp, produto')
       .gte('data_sessao', desde).lt('data_sessao', mesFim > semFim ? mesFim : semFim)
     // só sessões da Mentoria: demonstração do eSIS, Método e Pós ficam fora das reuniões, vendas e conversão (04/12/2026)
     const vs = (vsTodas ?? []).filter((r: any) => !r.produto || /mentoria/i.test(r.produto))
@@ -184,7 +187,7 @@ Deno.serve(async (req) => {
       }
       // Sessão de upsell/renovação (quem já é mentorada) não entra nas sessões das vendas novas:
       // nem na meta de sessões realizadas, nem no denominador da conversão.
-      const show = r.presenca === 'Show' && !up, venda = r.resultado === 'Vendido' && !up
+      const show = r.presenca === 'Show' && !up, venda = vendaConta(r) && !up
       if (r.data_sessao >= wIni && r.data_sessao < wFim) { if (show) semana.realizadas++; if (venda) semana.vendas++ }
       if (r.data_sessao >= mesIni && r.data_sessao < wIni && show) realizadasAntes++
       if (r.data_sessao >= mesIni && r.data_sessao < mesFim) {

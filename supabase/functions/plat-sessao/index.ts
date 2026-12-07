@@ -16,6 +16,8 @@ import { cors, json } from '../_shared/wa.ts'
 import { linksReuniao, platClient } from '../_shared/plat.ts'
 
 const SEM_OBJECAO = 'Não foram registradas objeções.'
+// "Cancelou nos 7 dias" tira a venda e a conversão da consultora; "Cancelou o contrato" (depois da garantia) não.
+const GARANTIAS = ['Permaneceu', 'Cancelou nos 7 dias', 'Cancelou o contrato']
 const SEM_OBSERVACAO = 'Não foram registradas observações.'
 
 const txt = (v: unknown, max = 5000) => String(v ?? '').trim().slice(0, max)
@@ -58,6 +60,8 @@ Deno.serve(async (req) => {
   const registro = {
     data: dataIso, lead, whatsapp: txt(d.whatsapp, 40), vendedor: txt(d.vendedor, 80), produto: txt(d.produto, 80),
     upsell: d.upsell === true, formato: txt(d.formato, 80), presenca: txt(d.presenca, 40), resultado: txt(d.resultado, 40),
+    // Permaneceu | Cancelou nos 7 dias | Cancelou o contrato (só vale para Vendido)
+    garantia: txt(d.resultado, 40) === 'Vendido' && GARANTIAS.includes(txt(d.garantia, 40)) ? txt(d.garantia, 40) : '',
     valor: valorTexto, objecao1: txt(d.objecao1), objecao2: txt(d.objecao2), observacoes: txt(d.observacoes),
     contrato: txt(d.contrato, 1000), video: txt(d.video, 1000), transcricao: txt(d.transcricao, 1000),
     video2: txt(d.video2, 1000), transcricao2: txt(d.transcricao2, 1000),
@@ -86,6 +90,8 @@ Deno.serve(async (req) => {
     // 2ª parte: só manda quando preenchida no CRM (não apaga o que alguém já tenha colocado direto no Plat)
     ...(registro.video2 ? { video_venda_2: registro.video2 } : {}), ...(registro.transcricao2 ? { transcricao_2: registro.transcricao2 } : {}),
     ...(registro.partes_extras.length ? { partes_extras: registro.partes_extras } : {}),
+    // garantia: só manda quando escolhida no CRM (não apaga o que alguém tenha marcado direto no Plat)
+    ...(registro.garantia ? { garantia: registro.garantia } : {}),
   }
   let platId: string | null = deal.plat_sessao_id ?? null
   let numero: number | null = null
@@ -111,6 +117,9 @@ Deno.serve(async (req) => {
   const { data: etapas } = await admin.from('stages').select('id, name, kind').eq('pipeline_id', deal.pipeline_id)
   const porNome = (n: string) => (etapas ?? []).find((s: any) => s.name.toLowerCase() === n.toLowerCase())
   const destino = registro.presenca === 'No-show' ? porNome('Não compareceu')
+    : registro.resultado === 'Vendido' && registro.garantia === 'Cancelou nos 7 dias' ? (porNome('Comprou e cancelou') ?? (etapas ?? []).find((s: any) => s.kind === 'won'))
+    // Vendido sem garantia escolhida num card que já está em "Comprou e cancelou": fica onde está
+    : registro.resultado === 'Vendido' && !registro.garantia && porNome('Comprou e cancelou')?.id === deal.stage_id ? undefined
     : registro.resultado === 'Vendido' ? (etapas ?? []).find((s: any) => s.kind === 'won')
     : registro.resultado === 'Não vendido' ? porNome('Perdido apresentado')
     : registro.resultado === 'Desqualificado' ? porNome('Desqualificado')
@@ -123,7 +132,7 @@ Deno.serve(async (req) => {
 
   await admin.from('activities').insert({
     type: 'note', title: `Sessão 1:1 registrada (nº ${numero} no Essência Plat)`,
-    description: [registro.presenca, registro.resultado, registro.produto, valorTexto].filter(Boolean).join(' · ') || null,
+    description: [registro.presenca, registro.resultado, registro.garantia && registro.garantia !== 'Permaneceu' ? registro.garantia : '', registro.produto, valorTexto].filter(Boolean).join(' · ') || null,
     deal_id: deal.id, done: true, done_at: agora, created_by: user.id, assigned_to: user.id,
   })
 

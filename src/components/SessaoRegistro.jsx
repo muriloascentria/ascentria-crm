@@ -17,6 +17,10 @@ const PIPE_ESIS = 'a465af9b-4756-47d0-9de5-8990ebe32f50' // demonstração do eS
 const FORMATOS = ['Videochamada', 'Videochamada e WhatsApp', 'WhatsApp']
 const PRESENCAS = ['Show', 'No-show']
 const RESULTADOS = ['Vendido', 'Não vendido', 'Incompleto', 'Desqualificado']
+// Garantia (07/12/2026): "Cancelou nos 7 dias" tira a venda e a conversão da consultora (no CRM e no Essência Plat)
+// e leva o card para "Comprou e cancelou". "Cancelou o contrato" (depois da garantia) não envolve a consultora:
+// a venda continua contando para ela e o card fica em Fechou mentoria.
+const GARANTIAS = ['Permaneceu', 'Cancelou nos 7 dias', 'Cancelou o contrato']
 
 const primeiroNome = (s) => String(s || '').trim().split(/\s+/)[0] || ''
 export const linksReuniao = (files) => {
@@ -70,7 +74,9 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
   const colunaAtual = stageId || deal.stage_id
   const [destino, setDestino] = useState('') // '' = ainda não escolhida
   const sugerida = () => {
-    const nome = f.presenca === 'No-show' ? 'Não compareceu' : COLUNA_DO_RESULTADO[f.resultado]
+    const nome = f.presenca === 'No-show' ? 'Não compareceu'
+      : f.resultado === 'Vendido' && f.garantia === 'Cancelou nos 7 dias' ? 'Comprou e cancelou'
+      : COLUNA_DO_RESULTADO[f.resultado]
     return colunas.find((s) => s.name === nome)?.id || ''
   }
   const destinoEfetivo = destino || sugerida()
@@ -79,8 +85,9 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
     setDestino(id)
     const nome = colunas.find((s) => s.id === id)?.name
     if (nome === 'Não compareceu') { set('presenca', 'No-show'); set('resultado', '') ; return }
+    if (nome === 'Comprou e cancelou') { set('resultado', 'Vendido'); set('garantia', 'Cancelou nos 7 dias'); if (f.presenca !== 'Show') set('presenca', 'Show'); return }
     const resultado = Object.keys(COLUNA_DO_RESULTADO).find((r) => COLUNA_DO_RESULTADO[r] === nome)
-    if (resultado) { set('resultado', resultado); if (f.presenca !== 'Show') set('presenca', 'Show') }
+    if (resultado) { set('resultado', resultado); if (f.presenca !== 'Show') set('presenca', 'Show'); if (f.garantia === 'Cancelou nos 7 dias') set('garantia', 'Permaneceu') }
   }
   // a gravação/transcrição chegou com o card aberto: completa os campos ainda vazios
   useEffect(() => {
@@ -158,6 +165,12 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
           <span className="small muted" style={{ display: 'block', marginTop: 4 }}><b>Não vendido</b> = a reunião foi até o final e a pessoa não comprou. <b>Incompleto</b> = a reunião foi interrompida pelo lead, não chegando até o final. <b>Desqualificado</b> = a pessoa não tem o perfil para a mentoria.</span>
         </Field>
       </div>
+      {f.resultado === 'Vendido' && (
+        <Field label="Garantia">
+          <select className="select" value={f.garantia || ''} onChange={(e) => { set('garantia', e.target.value); setDestino('') }}>{opts(GARANTIAS, f.garantia)}</select>
+          <span className="small muted" style={{ display: 'block', marginTop: 4 }}><b>Cancelou nos 7 dias</b> = desistiu dentro da garantia: deixa de contar como venda e conversão da consultora, e o card vai para Comprou e cancelou. <b>Cancelou o contrato</b> = cancelou depois da garantia: é outra questão, que não envolve a consultora, e a venda continua contando para ela.</span>
+        </Field>
+      )}
       <div className="grid2">
         <Field label="Valor"><input className="input" value={f.valor || ''} onChange={(e) => set('valor', e.target.value)} placeholder="Ex.: R$ 5.997,00" /></Field>
         <label className="small" style={{ display: 'flex', alignItems: 'center', gap: 6, alignSelf: 'end', paddingBottom: 8 }}>
@@ -202,7 +215,7 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
             {colunas.map((s) => <option key={s.id} value={s.id}>{s.name}{s.name === 'Perdido apresentado' ? ' (foi até o final e não comprou)' : ''}{s.id === colunaAtual ? ' (onde está agora)' : ''}</option>)}
           </select>
         </Field>
-        <div className="small muted">A coluna é sugerida pelo resultado (Vendido → Fechou mentoria · Não vendido (foi até o final e não comprou) → Perdido apresentado · Desqualificado → Desqualificado · No-show → Não compareceu), mas você pode escolher outra. Ao escolher <b>Desqualificado</b>, <b>Fechou mentoria</b>, <b>Perdido apresentado</b> ou <b>Não compareceu</b>, o Resultado acima muda junto e vai assim para o Essência Plat.</div>
+        <div className="small muted">A coluna é sugerida pelo resultado (Vendido → Fechou mentoria · Vendido e cancelou nos 7 dias → Comprou e cancelou · Não vendido (foi até o final e não comprou) → Perdido apresentado · Desqualificado → Desqualificado · No-show → Não compareceu), mas você pode escolher outra. Ao escolher <b>Desqualificado</b>, <b>Fechou mentoria</b>, <b>Perdido apresentado</b> ou <b>Não compareceu</b>, o Resultado acima muda junto e vai assim para o Essência Plat.</div>
       </div>
       {erro && <div className="small late">{erro}</div>}
       <div><button className="btn primary" disabled={busy}>{busy ? 'Salvando…' : info.em ? 'Atualizar registro' : 'Salvar registro'}</button></div>
