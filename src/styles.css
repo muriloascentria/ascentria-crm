@@ -559,3 +559,9 @@ input[type=color] { width: 40px; height: 32px; padding: 2px; border: 1px solid v
 
 /* funil eSIS: o lead abriu o material pelo link próprio */
 .tag-material { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 600; color: #fff; background: #1f6fb2; border-radius: 6px; padding: 2px 6px; }
+
+/* Relatório do consultor (card do lead) */
+.relatorio-consultor .rc-tit { font-family: 'Exo 2', sans-serif; font-weight: 600; margin-bottom: 4px; }
+.relatorio-consultor .rc-lista { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.relatorio-consultor ul.rc-lista { list-style: none; padding-left: 0; }
+.relatorio-consultor .rc-caixa { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: color-mix(in srgb, var(--accent, #ab6f30) 7%, var(--surface, #fff)); }

@@ -6,6 +6,7 @@ import { ActivityPanel } from './ActivityPanel'
 import { fmtDateTime, fmtDate } from '../lib/utils'
 import WhatsAppPanel from './WhatsAppPanel'
 import SessaoRegistro from './SessaoRegistro'
+import RelatorioConsultor, { resumoRelatorio } from './RelatorioConsultor'
 import Secao from './Secao'
 import TermoCancelamento from './TermoCancelamento'
 import { daysIn } from '../lib/wa'
@@ -161,6 +162,11 @@ export default function DealModal({ deal, defaults = {}, onClose, onSaved, onMar
           <Secao id="sec-sessao" icone="📝" titulo="Registro da sessão" resumo={deal.sessao_salva_em ? `✓ salvo em ${fmtDate(deal.sessao_salva_em)}` : 'depois da consultoria'} abrir={abrirSessao}>
             <SessaoRegistro deal={deal} contato={contato} onSaved={onSaved} stageId={f.stage_id} onStageChanged={(id) => set('stage_id', id)} />
           </Secao>
+          {(deal.meeting_date || deal.sessao_salva_em) && (
+            <Secao id="sec-relatorio-consultor" icone="🎯" titulo="Relatório do consultor" resumo={resumoRelatorio(deal)}>
+              <RelatorioConsultor deal={deal} />
+            </Secao>
+          )}
           <Secao icone="🗂" titulo="Dados do negócio" resumo={[f.value ? `R$ ${Number(f.value).toLocaleString('pt-BR')}` : null, userName(f.owner_id) || null].filter(Boolean).join(' · ') || 'valor, responsável, campos'} aberta={!deal.contact_id}>
         <form id="dealform" onSubmit={save} className="stack" style={{ gap: 12 }}>
             <Field label="Título"><input className="input" value={f.title} onChange={(e) => set('title', e.target.value)} required autoFocus={!deal?.id} /></Field>
