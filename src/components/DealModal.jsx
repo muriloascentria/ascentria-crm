@@ -27,13 +27,7 @@ function DocsPendentes({ dealId }) {
   if (!itens.length) return null
   return itens.map((a) => {
     const link = (a.description.match(/https:\/\/(?:docs|drive)\.google\.com\/\S+/) || [])[0]
-    const feedbackConsultor = deal?.id && (deal.meeting_date || deal.sessao_salva_em) ? (
-    <Secao id="sec-relatorio-consultor" className="secao-feedback" icone="🎯" titulo="Feedback para o consultor" resumo={resumoRelatorio(deal)}>
-      <RelatorioConsultor deal={deal} />
-    </Secao>
-  ) : null
-
-  return (
+    return (
       <div key={a.id} className="passo doc-pendente">
         <div className="passo-tit">{a.title}</div>
         <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{a.description.replace(link, '').replace(/^[^\n]*:\s*\n+/, '').trim()}</div>
@@ -121,6 +115,13 @@ export default function DealModal({ deal, defaults = {}, onClose, onSaved, onMar
     toast(`Card movido para ${stageName(id)}`)
     onSaved?.()
   }
+
+  // seção "Feedback para o consultor" (vai no topo do card do lead; sem contato, entra no meio das seções)
+  const feedbackConsultor = deal?.id && (deal.meeting_date || deal.sessao_salva_em) ? (
+    <Secao id="sec-relatorio-consultor" className="secao-feedback" icone="🎯" titulo="Feedback para o consultor" resumo={resumoRelatorio(deal)}>
+      <RelatorioConsultor deal={deal} />
+    </Secao>
+  ) : null
 
   return (
     <Modal title={deal?.id ? 'Negócio' : 'Novo negócio'} onClose={onClose} wide={!!deal?.id}
