@@ -74,7 +74,19 @@ async function buscarArquivos(admin: any, sa: SA, d: any, titulo: string): Promi
       if (ev) break
     }
   }
-  const mapa = (e: any) => (e?.attachments ?? []).map((a: any) => ({ kind: tipo(a), title: a.title || 'Arquivo', url: a.fileUrl, mime: a.mimeType || null, ...(e?.start?.dateTime ? { reuniao: String(e.start.dateTime).slice(0, 10) } : {}) }))
+  // Data de cada arquivo: a do título da gravação ("... - 2026/12/07 14:28 ..."); as "Anotações do Gemini" vêm logo depois
+  // da gravação da mesma reunião. Quando a continuação usa o mesmo link do Meet, os arquivos dela caem no evento ORIGINAL,
+  // por isso não dá para usar só a data do evento.
+  const mapa = (e: any) => {
+    const doEvento = e?.start?.dateTime ? String(e.start.dateTime).slice(0, 10) : null
+    let ultima: string | null = null
+    return (e?.attachments ?? []).map((a: any) => {
+      const m = String(a.title || '').match(/(\d{4})\/(\d{2})\/(\d{2})/)
+      if (m) ultima = `${m[1]}-${m[2]}-${m[3]}`
+      const reuniao = m ? `${m[1]}-${m[2]}-${m[3]}` : (ultima || doEvento)
+      return { kind: tipo(a), title: a.title || 'Arquivo', url: a.fileUrl, mime: a.mimeType || null, ...(reuniao ? { reuniao } : {}) }
+    })
+  }
   // partes anteriores da consultoria (começou e foi remarcada): os arquivos delas continuam no card
   const antigos: any[] = []
   for (const r of Array.isArray(d.reunioes_anteriores) ? d.reunioes_anteriores : []) {
@@ -226,6 +238,13 @@ Deno.serve(async (req) => {
         await levarArquivosParaSessao(admin, d.id, novos).catch(() => null)
       }
       const docs = files.filter((f) => f?.kind === 'anotacoes' && /\/document\/d\//.test(String(f?.url ?? '')))
+      // Reunião de hoje ainda sem as próprias anotações (só as de uma parte anterior): espera, até 8 h depois do início.
+      // Sem isso, uma continuação era lida só com a parte 1 enquanto a parte 2 ainda acontecia.
+      const temDoDia = docs.some((f) => !f.reuniao || f.reuniao === d.meeting_date)
+      if (docs.length && !temDoDia && agora < ini + 8 * 3_600_000) {
+        marca.relatorio_erro = 'aguardando as Anotações do Gemini da reunião de ' + d.meeting_date.split('-').reverse().join('/')
+        await admin.from('deals').update(marca).eq('id', d.id); feitos.push({ id: d.id, ok: false, erro: marca.relatorio_erro }); continue
+      }
       if (!docs.length) { marca.relatorio_erro = 'as Anotações do Gemini ainda não apareceram no evento'; await admin.from('deals').update(marca).eq('id', d.id); feitos.push({ id: d.id, ok: false, erro: marca.relatorio_erro }); continue }
       // lê todos os documentos de anotações (e de transcrição) e junta os que têm conteúdo de verdade
       const partes: string[] = []

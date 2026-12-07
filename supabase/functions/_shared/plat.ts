@@ -70,6 +70,10 @@ export async function levarArquivosParaSessao(admin: any, dealId: string, files:
 
     const reg = { ...(d.sessao_registro ?? {}) }
     let mudou = false
+    // link de uma parte anterior (ex.: parte 1 que caiu) no lugar do da parte mais recente: troca e guarda a anterior como 2º link
+    const antigos = new Set((files ?? []).filter((f: any) => f?.url && f.url !== video && f.url !== transcricao).map((f: any) => f.url))
+    if (video && reg.video && reg.video !== video && antigos.has(reg.video)) { if (!reg.video2) reg.video2 = reg.video; reg.video = video; mudou = true }
+    if (transcricao && reg.transcricao && reg.transcricao !== transcricao && antigos.has(reg.transcricao)) { if (!reg.transcricao2) reg.transcricao2 = reg.transcricao; reg.transcricao = transcricao; mudou = true }
     if (video && !reg.video) { reg.video = video; mudou = true }
     if (transcricao && !reg.transcricao) { reg.transcricao = transcricao; mudou = true }
     if (!mudou) return { atualizado: false }
