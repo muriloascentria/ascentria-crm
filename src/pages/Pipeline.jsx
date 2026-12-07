@@ -59,9 +59,9 @@ const isUnread = (d) => !!d.last_inbound_at && (!d.seen_at || new Date(d.last_in
 const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 // Tags de destaque na capa do card (pedido do Murilo em 03/12/2026): indicação, consultor para agendar e renovação.
 // As outras tags do contato (importado, Mentoria Essência...) continuam só no contato.
-const TAG_DESTAQUE = /^(indica[cç][aã]o|agendar com|renova[cç][aã]o|enviar 2 hor)/i
+const TAG_DESTAQUE = /^(indica[cç][aã]o|agendar com|renova[cç][aã]o|enviar 2 hor|24h sem)/i
 const tagsDestaque = (d) => [...new Set((Array.isArray(d.contact?.tags) ? d.contact.tags : []).map((t) => String(t || '').trim()).filter((t) => TAG_DESTAQUE.test(t)))]
-const tagCor = (t) => (/^indica/i.test(t) ? 'indicacao' : /^agendar/i.test(t) ? 'agendar' : /^enviar 2 hor/i.test(t) ? 'horarios' : 'renovacao')
+const tagCor = (t) => (/^indica/i.test(t) ? 'indicacao' : /^agendar/i.test(t) ? 'agendar' : /^enviar 2 hor/i.test(t) ? 'horarios' : /^24h sem/i.test(t) ? 'alerta' : 'renovacao')
 
 function bateBusca(d, q) {
   const t = semAcento(q).trim()
