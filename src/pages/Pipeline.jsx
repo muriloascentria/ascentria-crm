@@ -109,11 +109,26 @@ export default function Pipeline() {
       if (!r.data || r.data.length < 1000) break
     }
     if (error) toast(error.message, 'err')
+    // "Reunião hoje" mostra também as reuniões de hoje dos outros funis (ex.: demonstração do eSIS), pedido do Murilo
+    // em 09/12/2026. O card continua no funil dele: aqui só aparece (não arrasta), e abre com a coluna verdadeira.
+    const colHoje = stages.find((s) => s.pipeline_id === pipelineId && s.name === 'Reunião hoje')
+    if (colHoje) {
+      const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
+      const arquivadas = new Set(stages.filter((s) => s.role === 'archived' || s.kind === 'won' || s.kind === 'lost').map((s) => s.id))
+      const { data: outros } = await supabase.from('deals')
+        .select('*, contact:contacts(name, phone, wa_id, source, tags, optin, marketing_opt_out), seller:calendar_sellers(name)')
+        .eq('pipeline_id', 'a465af9b-4756-47d0-9de5-8990ebe32f50').neq('pipeline_id', pipelineId).eq('meeting_date', hoje).eq('status', 'open')
+      for (const d of outros || []) {
+        if (arquivadas.has(d.stage_id)) continue
+        const funil = pipelines.find((x) => x.id === d.pipeline_id)?.name || 'outro funil'
+        data.push({ ...d, _externo: true, _stage_real: d.stage_id, _funil: funil, stage_id: colHoje.id })
+      }
+    }
     setDeals(data)
     const { data: acts } = await supabase.from('activities').select('id, deal_id, title, created_at')
       .eq('done', false).like('title', 'Enviar lembrete à mão%').gte('created_at', new Date(Date.now() - 2 * 86_400_000).toISOString())
     setPendLembretes(acts || [])
-  }, [pipelineId, toast])
+  }, [pipelineId, toast, stages, pipelines])
   useEffect(() => { load() }, [load])
   // relatório enviado de dentro do card: sai na hora do aviso verde e da etiqueta
   useEffect(() => {
@@ -147,6 +162,7 @@ export default function Pipeline() {
     })()
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
   const openDeal = (d) => {
+    if (d._externo) { const { _externo, _stage_real, _funil, ...real } = d; setModal({ deal: { ...real, stage_id: _stage_real } }); return }
     setModal({ deal: d })
     if (isUnread(d)) {
       const seen = new Date().toISOString()
@@ -181,7 +197,7 @@ export default function Pipeline() {
 
   const moveTo = async (dealId, stageId) => {
     const d = deals.find((x) => x.id === dealId)
-    if (!d || d.stage_id === stageId) return
+    if (!d || d._externo || d.stage_id === stageId) return
     setDeals((ds) => ds.map((x) => (x.id === dealId ? { ...x, stage_id: stageId } : x)))
     const { error } = await supabase.from('deals').update({ stage_id: stageId }).eq('id', dealId)
     if (error) { toast(error.message, 'err'); load() } else load()
@@ -327,13 +343,14 @@ export default function Pipeline() {
                   {items.map((d) => {
                     const overdue = d.status === 'open' && d.expected_close && new Date(d.expected_close) < new Date(new Date().toDateString())
                     return (
-                      <div key={d.id} className={'deal' + (dragId === d.id ? ' dragging' : '') + (overdue ? ' overdue' : '') + (isUnread(d) ? ' unread' : '') + (reuniao(d)?.agora ? ' em-reuniao' : '')} draggable
-                        onDragStart={() => setDragId(d.id)} onDragEnd={() => { setDragId(null); setOver(null) }}
+                      <div key={d.id} className={'deal' + (dragId === d.id ? ' dragging' : '') + (overdue ? ' overdue' : '') + (isUnread(d) ? ' unread' : '') + (reuniao(d)?.agora ? ' em-reuniao' : '')} draggable={!d._externo}
+                        onDragStart={() => { if (!d._externo) setDragId(d.id) }} onDragEnd={() => { setDragId(null); setOver(null) }}
                         onClick={() => openDeal(d)}>
                         {isUnread(d) && <span className="unread-dot" title="Nova mensagem do lead" aria-label="Nova mensagem" />}
                         {reuniao(d) && (reuniao(d).agora
                           ? <div className="tag-reuniao" title="Reunião acontecendo agora (destaque por 2 horas a partir do horário marcado)">🎥 EM REUNIÃO até {reuniao(d).fim}{d.seller?.name ? ` · ${d.seller.name}` : ''}</div>
                           : <div className="tag-reuniao breve">🕒 Reunião em {reuniao(d).falta} min ({reuniao(d).ini}){d.seller?.name ? ` · ${d.seller.name}` : ''}</div>)}
+                        {d._externo && <div className="tag-capa outro-funil" title="Card de outro funil: aparece aqui só no dia da reunião">{/esis/i.test(d._funil) ? 'Demonstração eSIS' : d._funil}</div>}
                         <div className="title">{d.title}</div>
                         {tagsDestaque(d).length > 0 && <div className="tags-capa">{tagsDestaque(d).map((t) => <span key={t} className={'tag-capa ' + tagCor(t)}>{t}</span>)}</div>}
                         {d.contrato_status === 'assinado' && <div className="tag-contrato ok" title="Contrato assinado pelo Murilo e pelo lead">✅ Contrato assinado</div>}

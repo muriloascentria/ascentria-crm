@@ -556,6 +556,7 @@ input[type=color] { width: 40px; height: 32px; padding: 2px; border: 1px solid v
 .tag-capa.renovacao { background: #b7791f; }
 .tag-capa.horarios { background: #c0392b; }
 .tag-capa.alerta { background: #d35400; }
+.tag-capa.outro-funil { background: #5b3f8c; display: inline-block; margin-bottom: 4px; }
 .tag-capa.aguardando { background: #2471a3; }
 
 /* funil eSIS: o lead abriu o material pelo link próprio */
