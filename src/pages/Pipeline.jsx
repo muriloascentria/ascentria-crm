@@ -161,6 +161,17 @@ export default function Pipeline() {
       setParams({}, { replace: true })
     })()
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
+  // botão × na tag da capa: tira a tag do contato (pedido do Murilo em 09/12/2026)
+  const tirarTag = async (d, t) => {
+    if (!d.contact_id) return
+    const { data: c, error: e1 } = await supabase.from('contacts').select('tags').eq('id', d.contact_id).single()
+    if (e1) return toast(e1.message, 'err')
+    const novas = (Array.isArray(c?.tags) ? c.tags : []).filter((x) => String(x || '').trim() !== t)
+    const { error } = await supabase.from('contacts').update({ tags: novas }).eq('id', d.contact_id)
+    if (error) return toast(error.message, 'err')
+    setDeals((ds) => ds.map((x) => (x.contact_id === d.contact_id ? { ...x, contact: { ...(x.contact || {}), tags: novas } } : x)))
+    toast(`Tag "${t}" removida`)
+  }
   const openDeal = (d) => {
     if (d._externo) { const { _externo, _stage_real, _funil, ...real } = d; setModal({ deal: { ...real, stage_id: _stage_real } }); return }
     setModal({ deal: d })
@@ -352,7 +363,8 @@ export default function Pipeline() {
                           : <div className="tag-reuniao breve">🕒 Reunião em {reuniao(d).falta} min ({reuniao(d).ini}){d.seller?.name ? ` · ${d.seller.name}` : ''}</div>)}
                         {d._externo && <div className="tag-capa outro-funil" title="Card de outro funil: aparece aqui só no dia da reunião">{/esis/i.test(d._funil) ? 'Demonstração eSIS' : d._funil}</div>}
                         <div className="title">{d.title}</div>
-                        {tagsDestaque(d).length > 0 && <div className="tags-capa">{tagsDestaque(d).map((t) => <span key={t} className={'tag-capa ' + tagCor(t)}>{t}</span>)}</div>}
+                        {tagsDestaque(d).length > 0 && <div className="tags-capa">{tagsDestaque(d).map((t) => <span key={t} className={'tag-capa ' + tagCor(t)}>{t}<button type="button" className="tag-capa-x" title={`Tirar a tag "${t}"`} aria-label={`Tirar a tag ${t}`}
+                          onClick={(e) => { e.stopPropagation(); tirarTag(d, t) }} onMouseDown={(e) => e.stopPropagation()} draggable={false}>×</button></span>)}</div>}
                         {d.contrato_status === 'assinado' && <div className="tag-contrato ok" title="Contrato assinado pelo Murilo e pelo lead">✅ Contrato assinado</div>}
                         {d.contrato_status === 'enviado' && (leadAssinouEm(d, settings)
                           ? <div className="tag-contrato lead" title="O lead já assinou na Autentique; falta a assinatura do Murilo">✍️ Lead assinou · falta o Murilo</div>
