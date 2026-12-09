@@ -432,7 +432,13 @@ Deno.serve(async (req) => {
     if (!nParc && parcela > 0 && restante > 0 && Math.abs(restante / parcela - Math.round(restante / parcela)) < 0.01) nParc = Math.round(restante / parcela)
     // à vista (forma de pagamento "à vista" ou nº de parcelas digitado como 0): 0 parcelas é o certo
     const aVista = /vista/i.test(String(x.forma_pagamento ?? '')) || String(x.num_parcelas ?? '').trim() === '0'
-    if (!nParc && restante > 0.01 && !aVista) return json({ ok: false, error: 'Informe o número de parcelas (o valor total é maior que a entrada). Se o pagamento for à vista, coloque 0.' })
+    // parcelas a definir (acordo com o lead): o texto escrito vai como está no lugar do número e do valor das parcelas
+    const textual = (v: unknown) => /[a-zà-ú]{3,}/i.test(String(v ?? '').replace(/R\$/gi, '').replace(/\b(vezes|parcelas?)\b/gi, ''))
+    const aDefinir = textual(x.num_parcelas) || textual(x.valor_parcela)
+    const txtNum = aDefinir ? (txt(x.num_parcelas, 160) || 'a definir') : ''
+    const txtValor = aDefinir ? (txt(x.valor_parcela, 160) || 'a definir') : ''
+    if (aDefinir) nParc = 0
+    if (!aDefinir && !nParc && restante > 0.01 && !aVista) return json({ ok: false, error: 'Informe o número de parcelas (o valor total é maior que a entrada). Se o pagamento for à vista, coloque 0.' })
     // cronograma (parcela final diferente ou parcelas escalonadas): [{ qtd, valor }] em ordem
     const cron = Array.isArray(x.cronograma)
       ? x.cronograma.map((c: any) => ({ qtd: Math.floor(Number(c?.qtd) || 0), valor: Math.round((Number(c?.valor) || 0) * 100) / 100 })).filter((c: any) => c.qtd > 0 && c.valor > 0)
@@ -487,7 +493,9 @@ Deno.serve(async (req) => {
     const pasta = achou.files?.[0]?.id ?? (await g(tk, `${DRIVE}?fields=id`, { method: 'POST', body: JSON.stringify({ name: PASTA, mimeType: 'application/vnd.google-apps.folder' }) })).id
 
     // cópia do modelo (se a vendedora ainda não tem acesso ao modelo, o dono do modelo libera leitura para ela)
-    const titulo = `Contrato Mentoria Essência - ${nome} - ${dataIso.split('-').reverse().join('/')}`
+    // prévia (botão "Ver o contrato"): só cria o documento para ler; não mexe no card nem envia para assinatura
+    const previa = b.previa === true
+    const titulo = `${previa ? 'PRÉVIA - ' : ''}Contrato Mentoria Essência - ${nome} - ${dataIso.split('-').reverse().join('/')}`
     const copiar = () => g(tk, `${DRIVE}/${encodeURIComponent(modelo)}/copy?fields=id,webViewLink&supportsAllDrives=true`, { method: 'POST', body: JSON.stringify({ name: titulo, parents: [pasta] }) })
     let doc: any
     try { doc = await copiar() } catch (e) {
@@ -508,8 +516,13 @@ Deno.serve(async (req) => {
         ...(textoEntrada ? [{ replaceAllText: { containsText: { text: '\\{\\{ENTRADA\\}\\} \\(\\{\\{ENTRADA_EXTENSO\\}\\}\\)\\s*[-–—]?\\s*via pix na data de hoje', matchCase: false, searchByRegex: true }, replaceText: textoEntrada } }] : []),
         // sem entrada: não escreve "R$ 0,00 (zero reais) - via pix na data de hoje"
         ...(entrada <= 0 ? [{ replaceAllText: { containsText: { text: '\\{\\{ENTRADA\\}\\} \\(\\{\\{ENTRADA_EXTENSO\\}\\}\\)\\s*[-–—]?\\s*via pix na data de hoje', matchCase: false, searchByRegex: true }, replaceText: 'sem entrada' } }] : []),
+        // parcelas a definir: o texto combinado com o lead no lugar do número e do valor
+        ...(aDefinir ? [
+          { replaceAllText: { containsText: { text: '{{NUM_PARCELAS}} ({{NUM_PARCELAS_EXTENSO}} vezes)', matchCase: true }, replaceText: txtNum } },
+          { replaceAllText: { containsText: { text: '{{VALOR_PARCELA}} ({{VALOR_PARCELA_EXTENSO}})', matchCase: true }, replaceText: txtValor } },
+        ] : []),
         // à vista (sem parcelas): não escreve "0 (zero vezes)" nem "R$ 0,00 (zero reais)"
-        ...(!nParc ? [
+        ...(!nParc && !aDefinir ? [
           { replaceAllText: { containsText: { text: '{{NUM_PARCELAS}} ({{NUM_PARCELAS_EXTENSO}} vezes)', matchCase: true }, replaceText: 'pagamento à vista, sem parcelas' } },
           { replaceAllText: { containsText: { text: '{{VALOR_PARCELA}} ({{VALOR_PARCELA_EXTENSO}})', matchCase: true }, replaceText: 'não se aplica' } },
         ] : []),
@@ -531,6 +544,11 @@ Deno.serve(async (req) => {
       })
     }
 
+    if (previa) return json({ ok: true, previa: true, url: doc.webViewLink || `https://docs.google.com/document/d/${doc.id}/edit`, doc_id: doc.id })
+    // a prévia lida antes deste envio vai para a lixeira
+    if (txt(b.previa_doc_id, 100) && b.previa_doc_id !== doc.id) {
+      await g(tk, `${DRIVE}/${encodeURIComponent(txt(b.previa_doc_id, 100))}?supportsAllDrives=true`, { method: 'PATCH', body: JSON.stringify({ trashed: true }) }).catch(() => null)
+    }
     // contrato anterior ainda não assinado: vai para a lixeira (o novo substitui)
     if (d.contrato_doc_id && d.contrato_status !== 'assinado' && d.contrato_doc_id !== doc.id) {
       await g(tk, `${DRIVE}/${encodeURIComponent(d.contrato_doc_id)}?supportsAllDrives=true`, { method: 'PATCH', body: JSON.stringify({ trashed: true }) }).catch(() => null)
@@ -538,11 +556,14 @@ Deno.serve(async (req) => {
 
     const url = doc.webViewLink || `https://docs.google.com/document/d/${doc.id}/edit`
     const agora = new Date().toISOString()
-    const dados = { ...x, nome, entrada: brl(entrada), entradas: entradas.length ? entradas : null, cronograma: cron.length ? cron : null, num_parcelas: nParc ? String(nParc) : (aVista ? '0' : ''), data: dataIso, vigencia_inicio: ini, vigencia_fim: fim, dono }
+    const dados = { ...x, nome, entrada: brl(entrada), entradas: entradas.length ? entradas : null, cronograma: cron.length ? cron : null, num_parcelas: aDefinir ? txtNum : (nParc ? String(nParc) : (aVista ? '0' : '')), ...(aDefinir ? { valor_parcela: txtValor } : {}), data: dataIso, vigencia_inicio: ini, vigencia_fim: fim, dono }
     const signatario = String(st?.contract_signer_email || 'murilo@ascentria.com.br')
     const patch: Record<string, unknown> = {
       contrato: dados, contrato_doc_id: doc.id, contrato_url: url, contrato_status: 'gerado', contrato_gerado_em: agora, contrato_assinado_em: null,
       contrato_autentique_id: null, contrato_assinaturas: null, contrato_pdf_url: null,
+      // novo contrato depois de um já assinado: o novo também vai para a pasta dos assinados quando for assinado
+      // (o PDF do anterior continua lá)
+      ...(d.contrato_status === 'assinado' ? { contrato_arquivo_id: null, contrato_arquivo_url: null } : {}),
     }
 
     // envio automático para assinatura (Autentique): PDF do contrato → Murilo + lead recebem o e-mail na hora

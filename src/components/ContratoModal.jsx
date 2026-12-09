@@ -155,11 +155,42 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
   // 1º passo: confere os dados e mostra o resumo para a consultora revisar com o lead (nada é enviado ainda)
   const [revisar, setRevisar] = useState(null)
   const [conferi, setConferi] = useState(false)
+  // prévia: gera o documento no Drive sem enviar para assinatura, para ler o contrato como vai ficar
+  const [previa, setPrevia] = useState(null)
+  const verPrevia = async () => {
+    if (!revisar) return
+    setErro(''); setBusy(true)
+    const aba = window.open('', '_blank')
+    try {
+      const r = await chamar({ action: 'gerar', deal_id: deal.id, dados: revisar.dados, enviar: false, previa: true })
+      setPrevia({ url: r.url, id: r.doc_id })
+      if (aba) aba.location.href = r.url
+    } catch (err) { if (aba) aba.close(); setErro(err.message); toast(err.message, 'err') } finally { setBusy(false) }
+  }
   const gerar = (e) => {
     e.preventDefault()
     setErro('')
     // número de parcelas: obrigatório quando sobra valor depois da entrada (sem ele o contrato saía com "0 parcelas")
     if (total == null) return setErro('Informe o valor total.')
+    // texto no lugar do número ou do valor das parcelas (ex.: "A ser definido até 10/02/2027"): acordo com o lead,
+    // vai como está para o contrato, sem conta (pedido do Murilo em 09/12/2026)
+    const textual = (v) => /[a-zà-ú]{3,}/i.test(String(v || '').replace(/R\$/gi, '').replace(/\b(vezes|parcelas?)\b/gi, ''))
+    if (textual(f.num_parcelas) || textual(f.valor_parcela)) {
+      // acordo com o lead: parcelas ainda não definidas; o texto escrito vai como está para o contrato
+      const dados = { ...f, parcelas_a_definir: true, cronograma: null, parcelamento: 'iguais', num_parcelas: String(f.num_parcelas || '').trim() || 'a definir', valor_parcela: String(f.valor_parcela || '').trim() || 'a definir' }
+      if (f.entrada_dividida) {
+        const ok = entradas.filter((e) => num(e.valor) > 0)
+        if (ok.length < 1) return setErro('Entrada dividida: informe o valor de cada pagamento da entrada.')
+        if (ok.some((e) => !e.data)) return setErro('Entrada dividida: informe a data de cada pagamento da entrada.')
+        dados.entradas = ok.map((e) => ({ valor: num(e.valor), data: e.data }))
+      } else delete dados.entradas
+      const avisos = ['O número ou o valor das parcelas está em texto: o contrato sai com esse texto, como está.']
+      if (String(f.cpf || '').replace(/\D/g, '').length !== 11) avisos.push('O CPF não tem 11 números.')
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(f.email || '').trim())) avisos.push('O e-mail parece incompleto: é para ele que vai o pedido de assinatura.')
+      if (estado.status === 'assinado') avisos.push('Já existe um contrato assinado neste card. Este novo contrato passa a ser o do card; o assinado continua no Drive e na Autentique.')
+      setConferi(false); setPrevia(null)
+      return setRevisar({ dados, n: 0, avisos })
+    }
     if (escalonado && !cron) return setErro('Parcelas escalonadas: preencha os campos e clique em "Calcular parcelas".')
     if (personalizado && !cron) return setErro('Parcelas personalizadas: preencha a quantidade e o valor de cada grupo de parcelas.')
     if (f.entrada_dividida) {
@@ -174,8 +205,8 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
     if (restante > 0.01 && !n && !aVista) return setErro('Informe o número de parcelas (o valor total é maior que a entrada). Se o pagamento for à vista, coloque 0.')
     // parcela em branco: usa a conta (total − entrada ÷ parcelas)
     const dados = cron
-      ? { ...f, cronograma: cron, num_parcelas: String(n), valor_parcela: brl(cron[0].valor) }
-      : { ...f, cronograma: null, num_parcelas: n ? String(n) : (aVista ? '0' : ''), valor_parcela: f.valor_parcela || (n ? brl(Math.round((restante / n) * 100) / 100) : '') }
+      ? { ...f, parcelas_a_definir: false, cronograma: cron, num_parcelas: String(n), valor_parcela: brl(cron[0].valor) }
+      : { ...f, parcelas_a_definir: false, cronograma: null, num_parcelas: n ? String(n) : (aVista ? '0' : ''), valor_parcela: f.valor_parcela || (n ? brl(Math.round((restante / n) * 100) / 100) : '') }
     if (f.entrada_dividida) dados.entradas = entradas.filter((e) => num(e.valor) > 0).map((e) => ({ valor: num(e.valor), data: e.data }))
     else delete dados.entradas
     const avisos = []
@@ -187,7 +218,8 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
     if (!cron && n && vP != null && Math.abs(entrada + n * vP - total) > 1) avisos.push(`A conta não fecha: entrada ${brl(entrada)} + ${n} × ${brl(vP)} = ${brl(entrada + n * vP)}, mas o total é ${brl(total)}.`)
     if (!/\d{5}-?\d{3}/.test(`${f.endereco} ${f.bairro} ${f.cidade_uf}`)) avisos.push('Não achei o CEP no endereço (confira se precisa).')
     if (!String(f.vencimentos || '').trim() && n) avisos.push('Os vencimentos das parcelas estão em branco.')
-    setConferi(false)
+    if (estado.status === 'assinado') avisos.push('Já existe um contrato assinado neste card. Este novo contrato passa a ser o do card; o assinado continua no Drive e na Autentique.')
+    setConferi(false); setPrevia(null)
     setRevisar({ dados, n, avisos })
   }
   // 2º passo: depois de conferir, gera o contrato e envia para assinatura
@@ -197,7 +229,7 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
     setBusy(true)
     try {
       const { dados } = revisar
-      const r = await chamar({ action: 'gerar', deal_id: deal.id, dados })
+      const r = await chamar({ action: 'gerar', deal_id: deal.id, dados, previa_doc_id: previa?.id || null })
       // e-mail do lead fica salvo no contato para as próximas vezes
       if (f.email && deal.contact_id) await supabase.from('contacts').update({ email: f.email.trim() }).eq('id', deal.contact_id)
       setEstado({ url: r.url, status: r.enviado ? 'enviado' : 'gerado', em: new Date().toISOString(), assinaturas: r.assinaturas || null, pdf: null, autentique: !!r.enviado })
@@ -240,6 +272,7 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
         {revisar ? (
           <>
             <button className="btn" type="button" onClick={() => setRevisar(null)} disabled={busy}>← Voltar e corrigir</button>
+            <button className="btn" type="button" onClick={verPrevia} disabled={busy}>{busy ? 'Gerando…' : '👁 Ver o contrato (sem enviar)'}</button>
             <button className="btn primary" type="button" onClick={enviar} disabled={busy || !conferi}>
               {busy ? 'Enviando…' : '✓ Está tudo certo: enviar para assinatura'}
             </button>
@@ -247,7 +280,7 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
         ) : (
           <>
             <button className="btn" type="button" onClick={onClose}>Fechar</button>
-            <button className="btn primary" form="contratoform" disabled={busy || estado.status === 'assinado'}>
+            <button className="btn primary" form="contratoform" disabled={busy}>
               {estado.url ? 'Revisar e reenviar' : 'Revisar antes de enviar'}
             </button>
           </>
@@ -294,7 +327,7 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
           ['Endereço', d.endereco], ['Bairro', d.bairro], ['Cidade - UF', d.cidade_uf],
           ['Valor total', brl(num(d.valor_total))], ['Forma de pagamento', d.forma_pagamento],
           ['Entrada', d.entradas?.length ? `${brl(num(d.entrada))}, em ${d.entradas.length} pagamento(s): ${d.entradas.map((e) => `${brl(e.valor)} até ${String(e.data).split('-').reverse().join('/')}`).join(' e ')}` : d.entrada ? brl(num(d.entrada)) : 'sem entrada'],
-          ['Parcelas', d.cronograma?.length > 1 ? `${revisar.n} parcelas${d.parcelamento === 'escalonado' ? ' escalonadas' : ''}, sem juros: ${descCron(d.cronograma)}` : revisar.n ? `${revisar.n} parcela(s) de ${brl(num(d.valor_parcela))}` : '0 parcelas (pagamento à vista)'],
+          ['Parcelas', d.parcelas_a_definir ? `Número: ${d.num_parcelas} · Valor: ${d.valor_parcela}` : d.cronograma?.length > 1 ? `${revisar.n} parcelas${d.parcelamento === 'escalonado' ? ' escalonadas' : ''}, sem juros: ${descCron(d.cronograma)}` : revisar.n ? `${revisar.n} parcela(s) de ${brl(num(d.valor_parcela))}` : '0 parcelas (pagamento à vista)'],
           ['Vencimentos', d.vencimentos || '—'],
           ['Data do contrato', String(d.data || '').split('-').reverse().join('/')], ['Vigência', `${mes(d.vigencia_inicio)} a ${mes(d.vigencia_fim)}`],
           ['Cláusula especial', d.clausula_especial || 'nenhuma'],
@@ -325,6 +358,7 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
               <input type="checkbox" checked={conferi} onChange={(e) => setConferi(e.target.checked)} />
               Conferi todos os dados e estão corretos
             </label>
+            {previa && <div className="small">Prévia gerada (não foi enviada a ninguém): <a href={previa.url} target="_blank" rel="noreferrer">abrir o contrato no Google Docs</a>. Se estiver certo, marque a conferência e envie.</div>}
             {erro && <div className="small late">{erro}</div>}
           </div>
         )
