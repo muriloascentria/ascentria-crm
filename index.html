@@ -11,7 +11,7 @@
 <style>
 /* VOICE: o eCRM da Ascentria, enxuto: só Painel e Funil, para a equipe não se perder.
    IDEA: a sequência de 5 dias da Ascentria aplicada aos 3 serviços da clínica.
-   PICTURE: o funil em colunas (Recebidos → Dia 1…5 → Respondeu → Agendou → Fechou).
+   PICTURE: o funil em colunas (Recebidos → Responsivos → Agendados → Dia 1…5 → Fechou → Perdidos).
    COLOUR and TYPE: azul-petróleo e verde-limão do logotipo oficial; Montserrat + Nunito Sans.
    LAYOUT: barra lateral com o logotipo; no celular, abas embaixo e uma coluna por vez. */
 :root{color-scheme:light;--primary:#17496b;--accent:#a5be1e;--leaf:#4f9a3a;--sky:#8db7e3;--mist:#e3edf5;--lime-soft:#eef4d2;
@@ -94,7 +94,7 @@ h1,h2,h3{margin:0;font-family:var(--head);font-weight:700;color:var(--text)}h1{f
 
 <style>
 /* Painel */
-.funis{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-bottom:18px}
+.funis{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-bottom:18px}
 .fcard{background:var(--surface);border:1px solid var(--border);border-top:5px solid var(--c);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px;text-align:left;cursor:pointer;width:100%}
 .fcard:hover{box-shadow:var(--shadow)}
 .fcard .t{font-family:var(--head);font-weight:700;font-size:15px}
@@ -191,33 +191,23 @@ const AUT = 'A Dra. Rosangela é enfermeira há mais de 40 anos, está há 13 an
 const D2 = `{{nome}}, poderia ouvir o áudio que enviei?`
 const PIPES = [
   { id: 'cur', name: 'Curso', full: 'Curso de Habilitação em Podiatria Clínica', color: '#4f9a3a', msgs: [
-    `Oi, {{nome}}! Aqui é {{remetente}}, da equipe da Dra. Rosangela Schwarz.\n\nVocê ganhou um Guia Personalizado e 100% gratuito, certificado pela Dra. Rosangela Schwarz, de como se tornar uma Enfermeira referência em Podiatria Clínica.\n---\nPara agendar a entrega do Guia Personalizado, só precisamos de alguns minutos com você.\nPosso te passar os dias e horários que temos disponibilidade?`,
+    `Oi, {{nome}}! Aqui é {{remetente}}, da equipe da Dra. Rosangela Schwarz.\n\nVocê ganhou uma consultoria gratuita com a Dra. Rosangela Schwarz sobre como se tornar uma Enfermeira referência em Podiatria Clínica.\n---\nPara agendar a sua consultoria gratuita, só precisamos de alguns minutos com você.\nPosso te passar os dias e horários que temos disponibilidade?`,
     D2,
-    `Oi, {{nome}}! O seu Guia Personalizado de como se tornar uma Enfermeira referência em Podiatria Clínica, certificado pela Dra. Rosangela Schwarz, continua reservado para você, e é 100% gratuito.\nSó precisamos de alguns minutos para a entrega. Posso te passar os dias e horários disponíveis?`,
-    `Oi, {{nome}}! Passando para lembrar do seu Guia Personalizado e gratuito da Dra. Rosangela Schwarz. Ainda tenho horários livres nesta semana para a entrega. Posso reservar um para você?`,
-    `{{nome}}, esta é minha última mensagem sobre o seu Guia Personalizado e gratuito da Dra. Rosangela Schwarz.\nSe ainda quiser receber, responda SIM que te envio os horários para a entrega. Se não for o momento, responda NÃO e encerro o contato por aqui.`] },
-  { id: 'men', name: 'Mentoria', full: 'Mentoria em Podiatria Clínica', color: '#a5be1e', msgs: [
-    `Oi, {{nome}}! Aqui é {{remetente}}, da equipe da Dra. Rosangela Schwarz.\n\nVi que você tem interesse na Mentoria em Podiatria Clínica da Dra. Rosangela. É uma mentoria personalizada, e dentro dela você também pode aprender a anestesia local para procedimentos de unha encravada, que a Dra. Rosangela foi pioneira em ensinar no Brasil.\n---\nPosso te passar mais informações sobre a mentoria?`,
-    D2,
-    `Oi, {{nome}}! Você ainda tem interesse na Mentoria em Podiatria Clínica da Dra. Rosangela Schwarz? Se tiver alguma dúvida, pode me falar por aqui.`,
-    `Oi, {{nome}}! Passando para retomar a Mentoria em Podiatria Clínica da Dra. Rosangela. Posso te enviar as informações para você avaliar com calma?`,
-    `{{nome}}, esta é minha última mensagem sobre a Mentoria em Podiatria Clínica da Dra. Rosangela.\nSe ainda tiver interesse, responda SIM que te passo as informações. Se não for o momento, responda NÃO e encerro o contato por aqui.`] },
-  { id: 'ges', name: 'Gesso', full: 'Curso de Gesso de Contato Total (15/05)', color: '#2f74b5', msgs: [
-    `Oi, {{nome}}! Aqui é {{remetente}}, da equipe da Dra. Rosangela Schwarz.\n\nVi que você tem interesse no Curso de Gesso de Contato Total, que acontece no dia 15 de maio, em Joinville, com o professor Sérgio Oliveira, referência mundial na técnica.\n---\nPosso te passar as informações e o valor do curso?`,
-    D2,
-    `Oi, {{nome}}! Você ainda tem interesse no Curso de Gesso de Contato Total com o professor Sérgio Oliveira? É uma técnica que ajuda feridas no pé que levavam meses para cicatrizar a fechar em poucas semanas. Se tiver alguma dúvida, pode me falar por aqui.`,
-    `Oi, {{nome}}! As vagas do Curso de Gesso de Contato Total do dia 15 de maio são limitadas, porque a prática é feita em maca, um enfermeiro engessando o outro. Posso te enviar as informações para garantir a sua?`,
-    `{{nome}}, esta é minha última mensagem sobre o Curso de Gesso de Contato Total do dia 15 de maio.\nSe ainda tiver interesse, responda SIM que te passo as informações. Se não for o momento, responda NÃO e encerro o contato por aqui.`] },
-  { id: 'ate', name: 'Atendimentos', full: 'Atendimentos: podiatria e feridas', color: '#4f9a3a', cadence: false, msgs: [] },
+    `Oi, {{nome}}! A sua consultoria gratuita com a Dra. Rosangela Schwarz, sobre como se tornar uma Enfermeira referência em Podiatria Clínica, continua reservada para você.\nPosso te passar os dias e horários disponíveis?`,
+    `Oi, {{nome}}! Passando para lembrar da sua consultoria gratuita com a Dra. Rosangela Schwarz. Ainda tenho horários livres nesta semana. Posso reservar um para você?`,
+    `{{nome}}, esta é minha última mensagem sobre a sua consultoria gratuita com a Dra. Rosangela Schwarz.\nSe ainda quiser agendar, responda SIM que te envio os horários. Se não for o momento, responda NÃO e encerro o contato por aqui.`] },
 ]
 // Curso e Mentoria: sequência de 5 dias, como na Ascentria
 const STAGES = [
   { id: 'rec', name: 'Recebidos', color: '#8db7e3', role: 'inbox' },
+  { id: 'resp', name: 'Responsivos', color: '#4f9a3a' },
+  { id: 'ag', name: 'Agendados', color: '#2e7d4f' },
   ...[1, 2, 3, 4, 5].map((n) => ({ id: 'd' + n, name: 'Dia ' + n, color: ['#6ea4d6', '#4f8cc6', '#2f74b5', '#7fb33a', '#a5be1e'][n - 1], role: 'day', day: n })),
-  { id: 'resp', name: 'Respondeu', color: '#4f9a3a' },
-  { id: 'ag', name: 'Reunião agendada', color: '#2e7d4f' },
   { id: 'won', name: 'Fechou', color: '#17496b', kind: 'won' },
   { id: 'lost', name: 'Perdido', color: '#b5523b', kind: 'lost' },
+  { id: 'lost_cad', name: 'Perdido cadência', color: '#c9a27e', kind: 'lost' },
+  { id: 'lost_des', name: 'Perdido desinteresse', color: '#b98a6a', kind: 'lost' },
+  { id: 'lost_dq', name: 'Perdido desqualificado', color: '#9a6a52', kind: 'lost' },
 ]
 // Atendimentos: só organização, sem sequência nem mensagens prontas
 const ATE = [
@@ -231,7 +221,7 @@ const ATE = [
 const ALL = [...STAGES, ...ATE]
 const noCad = (pid) => PIPES.find((p) => p.id === pid)?.cadence === false
 // a reunião online de vendas é só do Curso de Habilitação
-const stagesFor = (pid) => (noCad(pid) ? ATE : pid === 'cur' ? STAGES : STAGES.filter((s) => s.id !== 'ag'))
+const stagesFor = (pid) => (noCad(pid) ? ATE : STAGES)
 const firstStage = (pid) => stagesFor(pid)[0].id
 const LOST_ATE = ['Sem resposta', 'Desinteresse', 'Achou caro', 'Outro']
 /* ------------------------------------------------ banco de dados (Supabase) */
@@ -301,11 +291,11 @@ function viewPainel() {
   const due = dueList().length
   const n = (p, f) => S.leads.filter((l) => l.pipe === p.id && f(stage(l.stage))).length
   return `<div class="page-head"><div><h1>Olá, ${esc(me().name)}!</h1><div class="muted small">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div><button class="btn primary" data-act="new">+ Novo lead</button></div>
-  <h2 style="margin-bottom:10px">Leads em cada funil</h2>
+  <h2 style="margin-bottom:10px">Leads no funil</h2>
   <div class="funis">${PIPES.map((p) => { const total = n(p, (s) => !s.kind); return `<button class="fcard" style="--c:${p.color}" data-act="go-pipe" data-id="${p.id}">
     <div class="t">${esc(p.full)}</div><div class="big">${total}<small>${total === 1 ? 'lead ativo' : 'leads ativos'}</small></div>
     <div class="mini">${noCad(p.id) ? `<div><b>${n(p, (s) => s.id === 'a-rec')}</b><span>Recebidos</span></div><div><b>${n(p, (s) => s.id === 'a-conv')}</b><span>Em conversa</span></div><div><b>${n(p, (s) => s.id === 'a-ag')}</b><span>Agendadas</span></div><div><b>${n(p, (s) => s.id === 'a-hoje')}</b><span>Consultas hoje</span></div>`
-      : `<div><b>${n(p, (s) => s.role === 'inbox')}</b><span>Recebidos</span></div><div><b>${n(p, (s) => s.role === 'day')}</b><span>Na sequência</span></div><div><b>${n(p, (s) => s.id === 'resp' || s.id === 'ag')}</b><span>Responderam</span></div><div><b>${n(p, (s) => s.kind === 'won')}</b><span>Fecharam</span></div>`}</div></button>` }).join('')}</div>
+      : `<div><b>${n(p, (s) => s.role === 'inbox')}</b><span>Recebidos</span></div><div><b>${n(p, (s) => s.role === 'day')}</b><span>Na sequência</span></div><div><b>${n(p, (s) => s.id === 'resp' || s.id === 'ag')}</b><span>Responsivos e agendados</span></div><div><b>${n(p, (s) => s.kind === 'won')}</b><span>Fecharam</span></div>`}</div></button>` }).join('')}</div>
   <div class="hoje-band"><div><h2>Para contatar hoje: ${due}</h2><p>${due ? 'Mensagens da sequência prontas para enviar pelo WhatsApp.' : 'Tudo em dia. Nenhuma mensagem pendente.'}</p></div>${due ? '<button class="btn hoje" data-act="hoje">Abrir lista</button>' : ''}</div>`
 }
 
@@ -317,7 +307,7 @@ function viewFunil() {
   if (!STG.some((s) => s.id === ui.col)) ui.col = STG[0].id
   return `<div class="page-head"><h1>Funil</h1><div class="row"><input class="input" style="width:200px" placeholder="Buscar pelo nome" value="${esc(ui.q)}" data-act="q" aria-label="Buscar pelo nome">
     ${noCad(p.id) ? '' : `<button class="btn hoje" data-act="hoje" data-pipe="${p.id}">Para contatar hoje <span class="n">${due}</span></button>`}<button class="btn primary" data-act="new">+ Novo lead</button></div></div>
-  <div class="pills">${PIPES.map((x) => `<button class="${x.id === p.id ? 'active' : ''}" data-act="pipe" data-id="${x.id}">${esc(x.full)}</button>`).join('')}</div>
+  <div class="pills" ${PIPES.length < 2 ? 'hidden' : ''}>${PIPES.map((x) => `<button class="${x.id === p.id ? 'active' : ''}" data-act="pipe" data-id="${x.id}">${esc(x.full)}</button>`).join('')}</div>
   <div class="col-chips">${STG.map((s) => `<button class="col-chip ${s.id === ui.col ? 'on' : ''}" style="--c:${s.color}" data-act="col" data-id="${s.id}">${s.name} <span style="opacity:.7">${inCol(s).length}</span></button>`).join('')}</div>
   <div class="kanban" id="kanban">${STG.map((s) => { const ls = inCol(s); return `<section class="col" data-stage="${s.id}" data-on="${s.id === ui.col ? 1 : 0}" style="--c:${s.color}"><div class="col-head"><span>${s.name}</span><span class="muted">${ls.length}</span></div>
     <div class="col-body">${ls.map((l) => `<button type="button" class="deal ${isDue(l) ? 'due' : ''}" draggable="true" data-act="open" data-id="${l.id}"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.phone)}${l.origin ? ` · ${esc(l.origin)}` : ''}</div>${isDue(l) ? `<span class="tag">Enviar mensagem do Dia ${msgDay(l)}</span>` : stage(l.stage).role === 'day' ? '<span class="tag ok">Enviada hoje</span>' : ''}${noCad(l.pipe) && l.consult && (l.stage === 'a-ag' || l.stage === 'a-hoje') ? `<span class="tag ok">Consulta: ${l.consult === today() ? 'hoje' : fmtDay(l.consult)}</span>` : ''}${noCad(l.pipe) && l.stage === 'a-lost' && l.lost_reason ? `<span class="tag ok">${esc(l.lost_reason)}</span>` : ''}</button>`).join('')}</div></section>` }).join('')}</div>`
@@ -333,7 +323,7 @@ function openNew() {
     <div class="field"><label for="n-n">Nome</label><input class="input" id="n-n" required autofocus></div>
     <div class="field"><label for="n-p">WhatsApp</label><input class="input" id="n-p" required inputmode="tel" placeholder="(47) 99999-0000"></div>
     <div class="field"><label for="n-o">Como chegou</label><select class="select" id="n-o">${['Indicação', 'Anúncio', 'Instagram', 'Outro'].map((o) => `<option>${o}</option>`).join('')}</select></div>
-    <div class="field"><label for="n-s">Serviço desejado</label><select class="select" id="n-s">${PIPES.map((p) => `<option value="${p.id}" ${p.id === ui.pipe ? 'selected' : ''}>${esc(p.full)}</option>`).join('')}</select></div>
+    <div class="field" ${PIPES.length < 2 ? 'hidden' : ''}><label for="n-s">Serviço desejado</label><select class="select" id="n-s">${PIPES.map((p) => `<option value="${p.id}" ${p.id === ui.pipe ? 'selected' : ''}>${esc(p.full)}</option>`).join('')}</select></div>
     <p class="small muted" style="margin:0">O lead entra em <b>Recebidos</b>. Nos cursos e na mentoria, ele já aparece em "Para contatar hoje" com a mensagem do Dia 1.</p>
   </div><div class="modal-foot"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary">Cadastrar</button></div></form>`)
   $('#nf').onsubmit = (e) => { e.preventDefault(); const l = { id: uid(), name: $('#n-n').value.trim(), phone: $('#n-p').value.trim(), pipe: $('#n-s').value, origin: $('#n-o').value, stage: firstStage($('#n-s').value), created_at: new Date().toISOString(), sent_at: null, notes: '', lost_reason: '' }; if (!l.name) return; S.leads.push(l); save(); ui.pipe = l.pipe; closeModal(); render(); toast('Lead cadastrado em Recebidos') }
@@ -351,7 +341,7 @@ function openLead(id) {
     <div class="field"><label for="l-st">Etapa</label><select class="select" id="l-st" data-act="stage" data-id="${l.id}">${stagesFor(l.pipe).map((s) => `<option value="${s.id}" ${s.id === l.stage ? 'selected' : ''}>${s.name}</option>`).join('')}</select></div>
     ${noCad(l.pipe) ? `<div class="field"><label for="l-c">Data da consulta</label><input class="input" type="date" id="l-c" data-act="consult" data-id="${l.id}" value="${esc(l.consult || '')}"><span class="small muted">No dia marcado, o cartão passa sozinho para "Consultas hoje".</span></div>
       ${l.stage === 'a-lost' ? `<div class="field"><label for="l-lr">Motivo da perda</label><select class="select" id="l-lr" data-act="lostr" data-id="${l.id}">${LOST_ATE.map((r) => `<option ${r === l.lost_reason ? 'selected' : ''}>${r}</option>`).join('')}</select></div>` : ''}`
-    : `<div class="row"><button class="btn" data-act="to" data-st="resp" data-id="${l.id}">Respondeu</button>${l.pipe === 'cur' ? `<button class="btn" data-act="to" data-st="ag" data-id="${l.id}">Agendou reunião</button>` : ''}<button class="btn" data-act="to" data-st="won" data-id="${l.id}">Fechou</button></div>`}
+    : `<div class="row"><button class="btn" data-act="to" data-st="resp" data-id="${l.id}">Respondeu</button><button class="btn" data-act="to" data-st="ag" data-id="${l.id}">Agendou consultoria</button><button class="btn" data-act="to" data-st="won" data-id="${l.id}">Fechou</button></div>`}
     <div class="field"><label for="l-n">Observações</label><textarea class="textarea" id="l-n" style="min-height:80px" data-act="notes" data-id="${l.id}">${esc(l.notes)}</textarea></div>
   </div><div class="modal-foot"><button class="btn danger" data-act="del" data-id="${l.id}" style="margin-right:auto">Excluir</button><button class="btn" data-act="close">Fechar</button></div>`)
   const m = $('#l-m')
@@ -400,7 +390,7 @@ document.addEventListener('click', (e) => {
   if (a === 'h-open') { opened.add(id); setTimeout(reHoje, 60); return }
   if (a === 'h-undo') { opened.delete(id); step.delete(id); return reHoje() }
   if (a === 'h-sent') { opened.delete(id); step.delete(id); markSent(l); toast(`${first(l.name)}: Dia ${msgDay(l)} enviado`); return reHoje() }
-  if (a === 'h-resp') { opened.delete(id); step.delete(id); setStage(l, 'resp'); toast(`${first(l.name)} foi para Respondeu`); return reHoje() }
+  if (a === 'h-resp') { opened.delete(id); step.delete(id); setStage(l, 'resp'); toast(`${first(l.name)} foi para Responsivos`); return reHoje() }
   if (a === 'sent-open') return
   if (a === 'sent') { markSent(l); closeModal(); render(); return toast(`Dia ${msgDay(l)} marcado como enviado`) }
   if (a === 'to') { setStage(l, el.dataset.st); closeModal(); render(); return toast(`${first(l.name)}: ${stage(el.dataset.st).name}`) }
