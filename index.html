@@ -325,7 +325,6 @@ function openNew() {
     <div class="field"><label for="n-p">WhatsApp</label><input class="input" id="n-p" required inputmode="tel" placeholder="(47) 99999-0000"></div>
     <div class="field"><label for="n-o">Como chegou</label><select class="select" id="n-o">${['Indicação', 'Anúncio', 'Instagram', 'Outro'].map((o) => `<option>${o}</option>`).join('')}</select></div>
     <div class="field" ${PIPES.length < 2 ? 'hidden' : ''}><label for="n-s">Serviço desejado</label><select class="select" id="n-s">${PIPES.map((p) => `<option value="${p.id}" ${p.id === ui.pipe ? 'selected' : ''}>${esc(p.full)}</option>`).join('')}</select></div>
-    <p class="small muted" style="margin:0">O lead entra em <b>Recebidos</b>. Nos cursos e na mentoria, ele já aparece em "Para contatar hoje" com a mensagem do Dia 1.</p>
   </div><div class="modal-foot"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary">Cadastrar</button></div></form>`)
   $('#nf').onsubmit = (e) => { e.preventDefault(); const l = { id: uid(), name: $('#n-n').value.trim(), phone: $('#n-p').value.trim(), pipe: $('#n-s').value, origin: $('#n-o').value, stage: firstStage($('#n-s').value), created_at: new Date().toISOString(), sent_at: null, notes: '', lost_reason: '' }; if (!l.name) return; S.leads.push(l); save(); ui.pipe = l.pipe; closeModal(); render(); toast('Lead cadastrado em Recebidos') }
 }
