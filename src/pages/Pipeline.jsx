@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../lib/store'
-import { fmtMoney, fmtDate } from '../lib/utils'
+import { fmtDate } from '../lib/utils'
 import { Avatar, Empty } from '../components/ui'
 import DealModal from '../components/DealModal'
 import { daysIn, runCadenceNow, simulateInstagramDM, moveInboxToDay1, sentLast24h } from '../lib/wa'
@@ -335,7 +335,6 @@ export default function Pipeline() {
               : (a, b) => (Number(isUnread(b)) - Number(isUnread(a)))
                 || (fechamento ? ts(b.closed_at) - ts(a.closed_at) : ts(b.last_inbound_at) - ts(a.last_inbound_at)))
             const unreadN = items.filter(isUnread).length
-            const sum = items.reduce((a, d) => a + Number(d.value), 0)
             return (
               <div key={s.id} className={'col' + (over === s.id ? ' over' : '')}
                 onDragOver={(e) => { e.preventDefault(); if (over !== s.id) setOver(s.id) }}
@@ -343,7 +342,7 @@ export default function Pipeline() {
                 onDrop={(e) => { e.preventDefault(); setOver(null); moveTo(dragId, s.id); setDragId(null) }}>
                 <div className="col-head" style={{ '--stage-color': s.color }}>
                   <div className="name"><span>{s.name}{unreadN > 0 && <span className="unread-pill" title="respostas não lidas">{unreadN} {unreadN === 1 ? 'nova' : 'novas'}</span>}</span><span className="muted">{items.length}</span></div>
-                  <div className="small muted">{fmtMoney(sum, settings.currency)} · {s.probability}%{s.role === 'day' && s.advance_after_days ? ` · ${s.advance_after_days}d` : ''}</div>
+                  <div className="small muted">{s.probability}%{s.role === 'day' && s.advance_after_days ? ` · ${s.advance_after_days}d` : ''}</div>
                   {s.role && <div className="role-chip">{{ inbox: 'entrada automática · mover manualmente', day: s.auto_send ? 'envio automático' : 'mensagem manual', responsive: manual ? 'respondeu · fica aqui até você mover' : 'respondeu · volta à sequência após 24h parado', archived: pipe?.reactivate_enabled ? `volta ao Dia 1 em ${pipe.archive_months ?? 4} meses` : 'arquivado · sem reativação', reactivate: 'chamar de novo' }[s.role]}</div>}
                   {s.role === 'inbox' && items.length > 0 && <button className="btn sm" style={{ marginTop: 4, justifyContent: 'center' }} onClick={bulkMove}>Mover em lote para o Dia 1 →</button>}
                   {!manual && s.role === 'day' && s.id === pipeStages.find((x) => x.role === 'day')?.id && sent24 !== null && (
@@ -374,8 +373,7 @@ export default function Pipeline() {
                         {relatorioPend(d) && <div className="tag-relatorio" title="O relatório da consultoria já está pronto: abra o card e envie ao lead">📝 Relatório pronto para enviar</div>}
                         {lembretePend(d) && <div className="tag-lembrete" title="O lembrete do encontro não saiu sozinho: envie à mão (texto pronto em Atividades, dentro do card)">⚠ lembrete não enviado</div>}
                         <div className="small muted">{d.contact?.name || '—'}</div>
-                        <div className="between" style={{ marginTop: 6 }}>
-                          <span className="val">{fmtMoney(d.value, settings.currency)}</span>
+                        <div className="row" style={{ marginTop: 6, justifyContent: 'flex-end' }}>
                           <span className="row small muted">{s.role ? <span title="dias nesta coluna">{daysIn(d.stage_entered_at)}d</span> : d.expected_close && <span>{fmtDate(d.expected_close)}</span>}<Avatar sm name={userName(d.owner_id)} src={users.find((u) => u.id === d.owner_id)?.avatar_url} /></span>
                         </div>
                       </div>
