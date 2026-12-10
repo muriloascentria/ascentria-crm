@@ -11,7 +11,7 @@
 <style>
 /* VOICE: o eCRM da Ascentria, enxuto: só Painel e Funil, para a equipe não se perder.
    IDEA: a sequência de 5 dias da Ascentria aplicada aos 3 serviços da clínica.
-   PICTURE: o funil em colunas (Recebidos → Responsivos → Agendados → Dia 1…5 → Fechou → Perdidos).
+   PICTURE: o funil em colunas (Recebidos → Responsivos → Agendados → Dia 1…5 → Matriculado → Perdidos).
    COLOUR and TYPE: azul-petróleo e verde-limão do logotipo oficial; Montserrat + Nunito Sans.
    LAYOUT: barra lateral com o logotipo; no celular, abas embaixo e uma coluna por vez. */
 :root{color-scheme:light;--primary:#17496b;--accent:#a5be1e;--leaf:#4f9a3a;--sky:#8db7e3;--mist:#e3edf5;--lime-soft:#eef4d2;
@@ -203,7 +203,7 @@ const STAGES = [
   { id: 'resp', name: 'Responsivos', color: '#4f9a3a' },
   { id: 'ag', name: 'Agendados', color: '#2e7d4f' },
   ...[1, 2, 3, 4, 5].map((n) => ({ id: 'd' + n, name: 'Dia ' + n, color: ['#6ea4d6', '#4f8cc6', '#2f74b5', '#7fb33a', '#a5be1e'][n - 1], role: 'day', day: n })),
-  { id: 'won', name: 'Fechou', color: '#17496b', kind: 'won' },
+  { id: 'won', name: 'Matriculado', color: '#17496b', kind: 'won' },
   { id: 'lost', name: 'Perdido', color: '#b5523b', kind: 'lost' },
   { id: 'lost_cad', name: 'Perdido cadência', color: '#c9a27e', kind: 'lost' },
   { id: 'lost_des', name: 'Perdido desinteresse', color: '#b98a6a', kind: 'lost' },
@@ -295,7 +295,7 @@ function viewPainel() {
   <div class="funis">${PIPES.map((p) => { const total = n(p, (s) => !s.kind); return `<button class="fcard" style="--c:${p.color}" data-act="go-pipe" data-id="${p.id}">
     <div class="t">${esc(p.full)}</div><div class="big">${total}<small>${total === 1 ? 'lead ativo' : 'leads ativos'}</small></div>
     <div class="mini">${noCad(p.id) ? `<div><b>${n(p, (s) => s.id === 'a-rec')}</b><span>Recebidos</span></div><div><b>${n(p, (s) => s.id === 'a-conv')}</b><span>Em conversa</span></div><div><b>${n(p, (s) => s.id === 'a-ag')}</b><span>Agendadas</span></div><div><b>${n(p, (s) => s.id === 'a-hoje')}</b><span>Consultas hoje</span></div>`
-      : `<div><b>${n(p, (s) => s.role === 'inbox')}</b><span>Recebidos</span></div><div><b>${n(p, (s) => s.role === 'day')}</b><span>Na sequência</span></div><div><b>${n(p, (s) => s.id === 'resp' || s.id === 'ag')}</b><span>Responsivos e agendados</span></div><div><b>${n(p, (s) => s.kind === 'won')}</b><span>Fecharam</span></div>`}</div></button>` }).join('')}</div>
+      : `<div><b>${n(p, (s) => s.role === 'inbox')}</b><span>Recebidos</span></div><div><b>${n(p, (s) => s.role === 'day')}</b><span>Na sequência</span></div><div><b>${n(p, (s) => s.id === 'resp' || s.id === 'ag')}</b><span>Responsivos e agendados</span></div><div><b>${n(p, (s) => s.kind === 'won')}</b><span>Matriculados</span></div>`}</div></button>` }).join('')}</div>
   <div class="hoje-band"><div><h2>Para contatar hoje: ${due}</h2><p>${due ? 'Mensagens da sequência prontas para enviar pelo WhatsApp.' : 'Tudo em dia. Nenhuma mensagem pendente.'}</p></div>${due ? '<button class="btn hoje" data-act="hoje">Abrir lista</button>' : ''}</div>`
 }
 
@@ -341,7 +341,7 @@ function openLead(id) {
     <div class="field"><label for="l-st">Etapa</label><select class="select" id="l-st" data-act="stage" data-id="${l.id}">${stagesFor(l.pipe).map((s) => `<option value="${s.id}" ${s.id === l.stage ? 'selected' : ''}>${s.name}</option>`).join('')}</select></div>
     ${noCad(l.pipe) ? `<div class="field"><label for="l-c">Data da consulta</label><input class="input" type="date" id="l-c" data-act="consult" data-id="${l.id}" value="${esc(l.consult || '')}"><span class="small muted">No dia marcado, o cartão passa sozinho para "Consultas hoje".</span></div>
       ${l.stage === 'a-lost' ? `<div class="field"><label for="l-lr">Motivo da perda</label><select class="select" id="l-lr" data-act="lostr" data-id="${l.id}">${LOST_ATE.map((r) => `<option ${r === l.lost_reason ? 'selected' : ''}>${r}</option>`).join('')}</select></div>` : ''}`
-    : `<div class="row"><button class="btn" data-act="to" data-st="resp" data-id="${l.id}">Respondeu</button><button class="btn" data-act="to" data-st="ag" data-id="${l.id}">Agendou consultoria</button><button class="btn" data-act="to" data-st="won" data-id="${l.id}">Fechou</button></div>`}
+    : `<div class="row"><button class="btn" data-act="to" data-st="resp" data-id="${l.id}">Respondeu</button><button class="btn" data-act="to" data-st="ag" data-id="${l.id}">Agendou consultoria</button><button class="btn" data-act="to" data-st="won" data-id="${l.id}">Matriculado</button></div>`}
     <div class="field"><label for="l-n">Observações</label><textarea class="textarea" id="l-n" style="min-height:80px" data-act="notes" data-id="${l.id}">${esc(l.notes)}</textarea></div>
   </div><div class="modal-foot"><button class="btn danger" data-act="del" data-id="${l.id}" style="margin-right:auto">Excluir</button><button class="btn" data-act="close">Fechar</button></div>`)
   const m = $('#l-m')
