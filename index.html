@@ -126,6 +126,9 @@ h1,h2,h3{margin:0;font-family:var(--head);font-weight:700;color:var(--text)}h1{f
 .deal .s{font-size:12px;color:var(--muted);margin-top:3px}
 .tag{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:700;background:var(--lime-soft);color:#4a5a07}
 .tag.ok{background:var(--mist);color:var(--primary)}
+.tag{display:inline-flex;align-items:center;gap:6px}
+.tag-x{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:rgba(74,90,7,.15);font-size:14px;line-height:1;cursor:pointer}
+.tag-x:hover{background:rgba(74,90,7,.3)}
 .col-chips{display:none}
 </style>
 
@@ -228,8 +231,8 @@ const LOST_ATE = ['Sem resposta', 'Desinteresse', 'Achou caro', 'Outro']
 const SB_URL = 'https://kmyccmnnfhkngglgrasf.supabase.co'
 const SB_KEY = 'sb_publishable_J8wHtm-qrTRB8dH-7xrd9A_TqOdcJEq'
 const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
-const FIELDS = ['name', 'phone', 'pipe', 'stage', 'origin', 'notes', 'lost_reason', 'consult', 'sent_at']
-const pick = (l) => Object.fromEntries(FIELDS.map((k) => [k, k === 'consult' ? (l[k] || null) : (l[k] ?? (k === 'notes' || k === 'lost_reason' || k === 'phone' ? '' : null))]))
+const FIELDS = ['name', 'phone', 'pipe', 'stage', 'origin', 'notes', 'lost_reason', 'consult', 'sent_at', 'stage_entered_at']
+const pick = (l) => Object.fromEntries(FIELDS.map((k) => [k, k === 'consult' ? (l[k] || null) : k === 'stage_entered_at' ? (l[k] || (l[k] = new Date().toISOString())) : (l[k] ?? (k === 'notes' || k === 'lost_reason' || k === 'phone' ? '' : null))]))
 let S = { leads: [] }, PROFILE = null, snap = new Map(), syncing = Promise.resolve()
 const takeSnap = () => { snap = new Map(S.leads.map((l) => [l.id, JSON.stringify(pick(l))])) }
 async function loadLeads() {
@@ -268,8 +271,10 @@ const msgDay = (l) => { const s = stage(l.stage); return s.role === 'inbox' ? 1 
 const isDue = (l) => { const s = stage(l.stage); return s.role === 'inbox' || (s.role === 'day' && !l.sent_at) }
 const dueList = () => S.leads.filter(isDue).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 function toast(t, err) { const el = document.createElement('div'); el.className = 'toast' + (err ? ' err' : ''); el.textContent = t; $('#toasts').appendChild(el); setTimeout(() => el.remove(), 3500) }
-function markSent(l) { const n = msgDay(l); l.stage = 'd' + n; l.sent_at = new Date().toISOString(); save() }
-function setStage(l, sid) { const k = stage(sid).kind; l.stage = sid; l.sent_at = null; if (k === 'lost' && !l.lost_reason) l.lost_reason = noCad(l.pipe) ? 'Sem resposta' : 'Marcado como perdido'; if (k !== 'lost') l.lost_reason = ''; save() }
+function markSent(l) { const now = new Date().toISOString(); if (stage(l.stage).role === 'inbox') { l.stage = 'd1'; l.stage_entered_at = now } l.sent_at = now; save() }
+// quanto falta para o card passar sozinho para o próximo dia (24h depois de entrar no dia)
+const nextIn = (l) => { const s = stage(l.stage); if (s.role !== 'day' || !l.stage_entered_at) return ''; const ms = Date.parse(l.stage_entered_at) + 864e5 - Date.now(); if (ms <= 0) return 'em instantes'; const h = Math.floor(ms / 36e5), m = Math.floor(ms % 36e5 / 6e4); return h ? `em ${h}h${m ? String(m).padStart(2, '0') : ''}` : `em ${m} min` }
+function setStage(l, sid) { const k = stage(sid).kind; if (l.stage !== sid) l.stage_entered_at = new Date().toISOString(); l.stage = sid; l.sent_at = null; if (k === 'lost' && !l.lost_reason) l.lost_reason = noCad(l.pipe) ? 'Sem resposta' : 'Marcado como perdido'; if (k !== 'lost') l.lost_reason = ''; save() }
 
 /* ------------------------------------------------ casca */
 const I = {
@@ -311,7 +316,7 @@ function viewFunil() {
   <div class="pills" ${PIPES.length < 2 ? 'hidden' : ''}>${PIPES.map((x) => `<button class="${x.id === p.id ? 'active' : ''}" data-act="pipe" data-id="${x.id}">${esc(x.full)}</button>`).join('')}</div>
   <div class="col-chips">${STG.map((s) => `<button class="col-chip ${s.id === ui.col ? 'on' : ''}" style="--c:${s.color}" data-act="col" data-id="${s.id}">${s.name} <span style="opacity:.7">${inCol(s).length}</span></button>`).join('')}</div>
   <div class="kanban" id="kanban">${STG.map((s) => { const ls = inCol(s); return `<section class="col" data-stage="${s.id}" data-on="${s.id === ui.col ? 1 : 0}" style="--c:${s.color}"><div class="col-head"><span>${s.name}</span><span class="muted">${ls.length}</span></div>
-    <div class="col-body">${ls.map((l) => `<button type="button" class="deal ${isDue(l) ? 'due' : ''}" draggable="true" data-act="open" data-id="${l.id}"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.phone)}${l.origin ? ` · ${esc(l.origin)}` : ''}</div>${isDue(l) ? `<span class="tag">Enviar mensagem do Dia ${msgDay(l)}</span>` : stage(l.stage).role === 'day' ? '<span class="tag ok">Enviada hoje</span>' : ''}${noCad(l.pipe) && l.consult && (l.stage === 'a-ag' || l.stage === 'a-hoje') ? `<span class="tag ok">Consulta: ${l.consult === today() ? 'hoje' : fmtDay(l.consult)}</span>` : ''}${noCad(l.pipe) && l.stage === 'a-lost' && l.lost_reason ? `<span class="tag ok">${esc(l.lost_reason)}</span>` : ''}</button>`).join('')}</div></section>` }).join('')}</div>`
+    <div class="col-body">${ls.map((l) => `<button type="button" class="deal ${isDue(l) ? 'due' : ''}" draggable="true" data-act="open" data-id="${l.id}"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.phone)}${l.origin ? ` · ${esc(l.origin)}` : ''}</div>${isDue(l) ? `<span class="tag">Enviar mensagem do dia ${msgDay(l)}${isDue(l) ? `<span class="tag-x" role="button" tabindex="0" title="Já enviei: apagar a tag" aria-label="Apagar a tag" data-act="untag" data-id="${l.id}">×</span>` : ''}</span>` : ''}${stage(l.stage).role === 'day' ? `<div class="s">Passa para ${l.stage === 'd5' ? 'Perdido cadência' : 'o Dia ' + (stage(l.stage).day + 1)} ${nextIn(l)}</div>` : ''}${noCad(l.pipe) && l.consult && (l.stage === 'a-ag' || l.stage === 'a-hoje') ? `<span class="tag ok">Consulta: ${l.consult === today() ? 'hoje' : fmtDay(l.consult)}</span>` : ''}${noCad(l.pipe) && l.stage === 'a-lost' && l.lost_reason ? `<span class="tag ok">${esc(l.lost_reason)}</span>` : ''}</button>`).join('')}</div></section>` }).join('')}</div>`
 }
 
 /* ------------------------------------------------ janelas */
@@ -335,7 +340,7 @@ function openLead(id) {
     <div class="row"><span class="chip" style="--c:${p.color}">${esc(p.full)}</span><span class="chip" style="--c:${stage(l.stage).color}">${stage(l.stage).name}</span><span class="small muted">${esc(l.phone)}</span></div>
     ${due ? `<div class="field"><label for="l-m">Mensagem do Dia ${d}</label><textarea class="textarea msg" id="l-m">${esc(text)}</textarea></div>
       <p class="small muted" style="margin:-6px 0 0">Uma linha só com <b>---</b> separa a mensagem em envios diferentes.</p><div class="row" id="l-wa"></div><div class="row"><button class="btn" data-act="sent" data-id="${l.id}">Já enviei</button></div>`
-      : stage(l.stage).role === 'day' ? `<p class="small muted" style="margin:0">Mensagem do Dia ${d} enviada hoje. Amanhã o cartão passa sozinho para o próximo dia.</p>` : ''}
+      : stage(l.stage).role === 'day' ? `<p class="small muted" style="margin:0">Mensagem do Dia ${d} enviada. O cartão passa sozinho para ${l.stage === 'd5' ? 'Perdido cadência' : 'o Dia ' + (d + 1)} ${nextIn(l)}.</p>` : ''}
     ${l.lost_reason && l.stage === 'lost' && !noCad(l.pipe) ? `<p class="small muted" style="margin:0">Motivo: ${esc(l.lost_reason)}</p>` : ''}
     <div class="field"><label for="l-o">Como chegou</label><select class="select" id="l-o" data-act="origin" data-id="${l.id}">${['Indicação', 'Anúncio', 'Instagram', 'Outro'].map((o) => `<option ${o === l.origin ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
     <div class="field"><label for="l-st">Etapa</label><select class="select" id="l-st" data-act="stage" data-id="${l.id}">${stagesFor(l.pipe).map((s) => `<option value="${s.id}" ${s.id === l.stage ? 'selected' : ''}>${s.name}</option>`).join('')}</select></div>
@@ -353,7 +358,7 @@ function openHoje(only) {
   const groups = PIPES.filter((p) => !only || p.id === only).map((p) => [p, list.filter((l) => l.pipe === p.id)]).filter(([, ls]) => ls.length)
   modal(`${head(`Para contatar hoje · ${list.length}`)}<div class="modal-body">
     <p class="small" style="margin:0;background:var(--lime-soft);border-radius:8px;padding:8px 10px;color:#3c4a0a">Envie sempre pelo <b>WhatsApp da clínica: (47) 3023-6928</b>. Antes de começar, confira se é esse número que está aberto no WhatsApp deste computador ou celular.</p>
-    <p class="small muted" style="margin:0"><b>Enviar</b> abre o WhatsApp com a mensagem do dia pronta. Envie por lá e confirme aqui em <b>Sim, enviei</b>: no dia seguinte o cartão passa sozinho para o próximo dia. Se a pessoa já respondeu, clique em <b>Respondeu</b> e não envie.</p>
+    <p class="small muted" style="margin:0"><b>Enviar</b> abre o WhatsApp com a mensagem do dia pronta. Envie por lá e confirme aqui em <b>Sim, enviei</b> para apagar a tag. A cada 24 horas num dia, o cartão passa sozinho para o próximo dia, já com a tag da nova mensagem. Se a pessoa já respondeu, clique em <b>Respondeu</b> e não envie.</p>
     ${groups.length ? groups.map(([p, ls]) => `<div class="grp">${esc(p.full)}</div>${ls.map((l) => { const d = msgDay(l), ps = parts(fill(p.msgs[d - 1], l)), k = step.get(l.id) || 0, h = waHref(l, ps[Math.min(k, ps.length - 1)]); return `<div class="item" id="it-${l.id}"><div class="who"><b>${esc(l.name)}</b><span class="small muted">${stage(l.stage).name} · mensagem do Dia ${d}${ps.length > 1 ? ` · ${ps.length} envios` : ''}</span></div>${ps.map((x, i) => `<pre style="${i < k ? 'opacity:.5' : ''}">${ps.length > 1 ? `<b class="small">Envio ${i + 1}</b>\n` : ''}${esc(x)}</pre>`).join('')}
       <div class="row">${k < ps.length - 1 && h ? `<a class="btn wa sm" href="${esc(h)}" target="_blank" rel="noopener" data-act="h-part" data-id="${l.id}">Enviar parte ${k + 1} de ${ps.length}</a>` : opened.has(l.id) ? `<button class="btn primary sm" data-act="h-sent" data-id="${l.id}">Sim, enviei</button><button class="btn sm" data-act="h-undo" data-id="${l.id}">Não enviei</button>` : h ? `<a class="btn wa sm" href="${esc(h)}" target="_blank" rel="noopener" data-act="h-open" data-id="${l.id}">${ps.length > 1 ? `Enviar parte ${ps.length} de ${ps.length}` : 'Enviar'}</a>` : '<span class="small muted">Sem WhatsApp cadastrado</span>'}<button class="btn sm" data-act="h-resp" data-id="${l.id}">Respondeu</button></div></div>` }).join('')}`).join('') : '<p class="muted" style="text-align:center;padding:20px">Ninguém para contatar agora.</p>'}
   </div><div class="modal-foot"><button class="btn" data-act="close">Fechar</button></div>`, 'wide')
@@ -393,6 +398,7 @@ document.addEventListener('click', (e) => {
   if (a === 'h-sent') { opened.delete(id); step.delete(id); markSent(l); toast(`${first(l.name)}: Dia ${msgDay(l)} enviado`); return reHoje() }
   if (a === 'h-resp') { opened.delete(id); step.delete(id); setStage(l, 'resp'); toast(`${first(l.name)} foi para Responsivos`); return reHoje() }
   if (a === 'sent-open') return
+  if (a === 'untag') { e.stopPropagation(); markSent(l); render(); return toast(`Tag do Dia ${msgDay(l)} apagada`) }
   if (a === 'sent') { markSent(l); closeModal(); render(); return toast(`Dia ${msgDay(l)} marcado como enviado`) }
   if (a === 'to') { setStage(l, el.dataset.st); closeModal(); render(); return toast(`${first(l.name)}: ${stage(el.dataset.st).name}`) }
   if (a === 'del') return confirmBox(`Excluir ${l.name}?`, () => { S.leads = S.leads.filter((x) => x.id !== id); save(); render(); toast('Lead excluído') })
@@ -464,7 +470,7 @@ async function boot() {
     booted = true
     let t = null
     chan = sb.channel('leads').on('postgres_changes', { event: '*', schema: 'public', table: 'leads' }, () => { clearTimeout(t); t = setTimeout(() => syncing.then(loadLeads).then(render), 600) }).subscribe()
-    setInterval(runAdvance, 10 * 60 * 1000)
+    setInterval(runAdvance, 5 * 60 * 1000); setInterval(() => { if (!document.querySelector('#modal-root .overlay')) render() }, 60 * 1000)
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { syncing.then(loadLeads).then(render) } })
   }
 }
