@@ -253,12 +253,13 @@ function save() {
 // a virada dos dias roda no banco (de hora em hora e ao abrir o CRM)
 async function runAdvance() { const { data } = await sb.rpc('advance_leads'); if (data > 0) { await loadLeads(); render() } }
 function advance() {}
-const me = () => ({ name: first(PROFILE?.name || ''), art: PROFILE?.art || 'a' })
+const me = () => ({ name: isTeam() ? 'equipe' : first(PROFILE?.name || ''), art: PROFILE?.art || 'a' })
 const ui = { pipe: 'cur', col: null, q: '' }
 
 const pipe = (id) => PIPES.find((p) => p.id === id)
 const stage = (id) => ALL.find((s) => s.id === id)
-const fill = (t, l) => String(t || '').replace(/{{\s*nome\s*}}/g, first(l?.name)).replace(/{{\s*remetente\s*}}/g, `${me().art} ${me().name}`)
+const isTeam = () => /^contato@/i.test(PROFILE?.email || '')
+const fill = (t, l) => { let x = String(t || '').replace(/{{\s*nome\s*}}/g, first(l?.name)); if (isTeam()) x = x.replace(/Aqui é {{\s*remetente\s*}}, da equipe da/g, 'Aqui é a equipe da'); return x.replace(/{{\s*remetente\s*}}/g, `${me().art} ${me().name}`) }
 // uma linha só com --- separa a mensagem em envios diferentes no WhatsApp
 const parts = (t) => { const p = String(t || '').split(/\n\s*-{3,}\s*\n/).map((x) => x.trim()).filter(Boolean); return p.length ? p : [''] }
 const waHref = (l, text) => { const d = digits(l?.phone); return d ? `https://wa.me/${d}?text=${encodeURIComponent(text)}` : '' }
@@ -275,15 +276,15 @@ const I = {
   painel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
   funil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5L3 4z"/></svg>',
 }
-const NAV = [['painel', 'Painel'], ['funil', 'Funil']]
-const route = () => (location.hash === '#funil' ? 'funil' : 'painel')
+const NAV = [['funil', 'Funil']]
+const route = () => 'funil'
 function shell() {
   const r = route()
   $('#sidebar').innerHTML = `<div class="brand"><div class="logo">${logo()}</div><div class="nm">CRM - Clínica<br>Rosangela Schwarz</div></div>
     <nav class="nav">${NAV.map(([k, t]) => `<a href="#${k}" class="${r === k ? 'active' : ''}">${I[k]}${t}</a>`).join('')}</nav>
     <div class="me"><label>${PROFILE?.art === 'o' ? 'Conectado' : 'Conectada'} como</label><div class="who">${esc(PROFILE?.name)}</div><button class="out" data-act="logout">Sair</button></div>`
   $('#topbar').innerHTML = `<div class="logo">${logo()}</div><span>CRM - Clínica Rosangela Schwarz</span><button class="out" data-act="logout">Sair</button>`
-  $('#tabbar').innerHTML = NAV.map(([k, t]) => `<a href="#${k}" class="${r === k ? 'active' : ''}">${I[k]}<span>${t}</span></a>`).join('')
+  $('#tabbar').hidden = true; $('#tabbar').innerHTML = NAV.map(([k, t]) => `<a href="#${k}" class="${r === k ? 'active' : ''}">${I[k]}<span>${t}</span></a>`).join('')
 }
 
 /* ------------------------------------------------ Painel */
@@ -352,6 +353,7 @@ function openHoje(only) {
   const list = dueList().filter((l) => !only || l.pipe === only)
   const groups = PIPES.filter((p) => !only || p.id === only).map((p) => [p, list.filter((l) => l.pipe === p.id)]).filter(([, ls]) => ls.length)
   modal(`${head(`Para contatar hoje · ${list.length}`)}<div class="modal-body">
+    <p class="small" style="margin:0;background:var(--lime-soft);border-radius:8px;padding:8px 10px;color:#3c4a0a">Envie sempre pelo <b>WhatsApp da clínica: (47) 3023-6928</b>. Antes de começar, confira se é esse número que está aberto no WhatsApp deste computador ou celular.</p>
     <p class="small muted" style="margin:0"><b>Enviar</b> abre o WhatsApp com a mensagem do dia pronta. Envie por lá e confirme aqui em <b>Sim, enviei</b>: no dia seguinte o cartão passa sozinho para o próximo dia. Se a pessoa já respondeu, clique em <b>Respondeu</b> e não envie.</p>
     ${groups.length ? groups.map(([p, ls]) => `<div class="grp">${esc(p.full)}</div>${ls.map((l) => { const d = msgDay(l), ps = parts(fill(p.msgs[d - 1], l)), k = step.get(l.id) || 0, h = waHref(l, ps[Math.min(k, ps.length - 1)]); return `<div class="item" id="it-${l.id}"><div class="who"><b>${esc(l.name)}</b><span class="small muted">${stage(l.stage).name} · mensagem do Dia ${d}${ps.length > 1 ? ` · ${ps.length} envios` : ''}</span></div>${ps.map((x, i) => `<pre style="${i < k ? 'opacity:.5' : ''}">${ps.length > 1 ? `<b class="small">Envio ${i + 1}</b>\n` : ''}${esc(x)}</pre>`).join('')}
       <div class="row">${k < ps.length - 1 && h ? `<a class="btn wa sm" href="${esc(h)}" target="_blank" rel="noopener" data-act="h-part" data-id="${l.id}">Enviar parte ${k + 1} de ${ps.length}</a>` : opened.has(l.id) ? `<button class="btn primary sm" data-act="h-sent" data-id="${l.id}">Sim, enviei</button><button class="btn sm" data-act="h-undo" data-id="${l.id}">Não enviei</button>` : h ? `<a class="btn wa sm" href="${esc(h)}" target="_blank" rel="noopener" data-act="h-open" data-id="${l.id}">${ps.length > 1 ? `Enviar parte ${ps.length} de ${ps.length}` : 'Enviar'}</a>` : '<span class="small muted">Sem WhatsApp cadastrado</span>'}<button class="btn sm" data-act="h-resp" data-id="${l.id}">Respondeu</button></div></div>` }).join('')}`).join('') : '<p class="muted" style="text-align:center;padding:20px">Ninguém para contatar agora.</p>'}
