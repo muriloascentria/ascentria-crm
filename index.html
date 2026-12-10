@@ -191,7 +191,7 @@ const AUT = 'A Dra. Rosangela é enfermeira há mais de 40 anos, está há 13 an
 const D2 = `{{nome}}, poderia ouvir o áudio que enviei?`
 const PIPES = [
   { id: 'cur', name: 'Curso', full: 'Curso de Habilitação em Podiatria Clínica', color: '#4f9a3a', msgs: [
-    `Oi, {{nome}}! Aqui é {{remetente}}, da equipe da Dra. Rosangela Schwarz.\n\nVocê ganhou uma consultoria gratuita com a Dra. Rosangela Schwarz sobre como se tornar uma Enfermeira referência em Podiatria Clínica.\n---\nPara agendar a sua consultoria gratuita, só precisamos de alguns minutos com você.\nPosso te passar os dias e horários que temos disponibilidade?`,
+    `Oi, {{nome}}! Aqui é a Amanda, assistente da Dra. Rosangela Schwarz.\n\nVocê ganhou uma consultoria gratuita com a Dra. Rosangela Schwarz sobre como se tornar uma Enfermeira referência em Podiatria Clínica.\n---\nPara agendar a sua consultoria gratuita, só precisamos de alguns minutos com você.\nPosso te passar os dias e horários que temos disponibilidade?`,
     D2,
     `Oi, {{nome}}! A sua consultoria gratuita com a Dra. Rosangela Schwarz, sobre como se tornar uma Enfermeira referência em Podiatria Clínica, continua reservada para você.\nPosso te passar os dias e horários disponíveis?`,
     `Oi, {{nome}}! Passando para lembrar da sua consultoria gratuita com a Dra. Rosangela Schwarz. Ainda tenho horários livres nesta semana. Posso reservar um para você?`,
@@ -259,7 +259,7 @@ const ui = { pipe: 'cur', col: null, q: '' }
 const pipe = (id) => PIPES.find((p) => p.id === id)
 const stage = (id) => ALL.find((s) => s.id === id)
 const isTeam = () => /^contato@/i.test(PROFILE?.email || '')
-const fill = (t, l) => { let x = String(t || '').replace(/{{\s*nome\s*}}/g, first(l?.name)); if (isTeam()) x = x.replace(/Aqui é {{\s*remetente\s*}}, da equipe da/g, 'Aqui é a equipe da'); return x.replace(/{{\s*remetente\s*}}/g, `${me().art} ${me().name}`) }
+const fill = (t, l) => { let x = String(t || '').replace(/{{\s*nome\s*}}/g, first(l?.name)); return x.replace(/{{\s*remetente\s*}}/g, `${me().art} ${me().name}`) }
 // uma linha só com --- separa a mensagem em envios diferentes no WhatsApp
 const parts = (t) => { const p = String(t || '').split(/\n\s*-{3,}\s*\n/).map((x) => x.trim()).filter(Boolean); return p.length ? p : [''] }
 const waHref = (l, text) => { const d = digits(l?.phone); return d ? `https://wa.me/${d}?text=${encodeURIComponent(text)}` : '' }
