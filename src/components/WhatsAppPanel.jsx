@@ -226,6 +226,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
   const msgStage = manual && deal ? messageStage({ ...deal, stage_id: curStageId }, stages) : null
   const jaEnviada = !!msgStage && enviado.stage === msgStage.id
   const [ehDoDia, setEhDoDia] = useState(false)
+  const [parteDia, setParteDia] = useState(0) // mensagem do dia em partes: índice da próxima parte a abrir
   const usarMensagemDoDia = () => {
     if (!msgStage) return
     setMode('text'); setPickedId(null)
@@ -494,9 +495,19 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
     const t = text.trim() ? text : stageText(msgStage, contato?.name || firstName, deal, profile)
     if (!text.trim()) { setText(t); setEhDoDia(true) }
     setPickedId(null)
-    // mensagem do dia em partes (linha só com ---): aqui vai num balão só, com as partes separadas por linha em branco
-    // (na lista "Para contatar hoje" cada parte vai como uma mensagem separada)
-    abrirNoWhatsApp(splitParts(t).join('\n\n'))
+    // mensagem do dia em partes (linha só com ---): cada toque abre a próxima parte, como um balão separado;
+    // na última parte pede a confirmação do envio
+    const partes = splitParts(t)
+    const i = Math.min(parteDia, Math.max(partes.length - 1, 0))
+    if (partes.length > 1 && i < partes.length - 1) {
+      const link = waLink(contato, partes[i])
+      if (!link) return toast('Este contato não tem telefone cadastrado.', 'err')
+      abrirWhatsApp(link)
+      setParteDia(i + 1)
+      return
+    }
+    setParteDia(0)
+    abrirNoWhatsApp(partes[i] ?? t)
   }
   const usarPronta = (q) => { pick(q); setSecMsg((n) => n + 1) }
   // com a consultoria já marcada, a mensagem de agendamento não faz mais sentido como sugestão
@@ -664,10 +675,10 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
           ) : (
             <div className="stack" style={{ gap: 8 }}>
               <div className="passo-acoes">
-                <button type="button" className="btn primary" onClick={abrirDia}>📲 Abrir no WhatsApp</button>
+                <button type="button" className="btn primary" onClick={abrirDia}>📲 Abrir no WhatsApp{(() => { const n = splitParts(text.trim() ? text : stageText(msgStage, contato?.name || firstName, deal, profile)).length; return n > 1 ? ` (parte ${Math.min(parteDia + 1, n)} de ${n})` : '' })()}</button>
                 <button type="button" className="btn" onClick={respondeu} title="O lead respondeu: o card vai para Responsivo e sai da sequência">💬 Já respondeu</button>
               </div>
-              <div className="small muted">Abre o WhatsApp com a mensagem pronta: é só apertar enviar. Se na conversa a pessoa já tiver respondido, não envie e toque em <b>Já respondeu</b>.</div>
+              <div className="small muted">Abre o WhatsApp com a mensagem pronta: é só apertar enviar. Se a mensagem tiver partes, envie uma, volte aqui e toque de novo para abrir a próxima. Se na conversa a pessoa já tiver respondido, não envie e toque em <b>Já respondeu</b>.</div>
               <details className="passo-ver">
                 <summary className="small">ver ou editar a mensagem</summary>
                 <textarea className="textarea" style={{ minHeight: 110, marginTop: 6 }} value={text} onChange={(e) => setText(e.target.value)} />
