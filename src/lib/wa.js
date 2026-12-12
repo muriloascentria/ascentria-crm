@@ -10,7 +10,7 @@ export const STAGE_ROLES = {
 }
 
 /** Etapas das mensagens prontas (a ordem aqui é a ordem do menu). */
-export const QUICK_STAGES = [['agendamento', 'Agendamento'], ['qualificacao', 'Qualificação'], ['confirmacao', 'Confirmação'], ['remarcacao', 'Remarcação'], ['pos', 'Pós-consultoria'], ['cobranca', 'Cobrança'], ['esis', 'eSIS'], ['filtro', 'Dia 1']]
+export const QUICK_STAGES = [['agendamento', 'Agendamento'], ['qualificacao', 'Qualificação'], ['confirmacao', 'Confirmação'], ['remarcacao', 'Remarcação'], ['pos', 'Pós-consultoria'], ['cobranca', 'Cobrança'], ['esis', 'eSIS'], ['filtro', 'Filtro']]
 /** Etapas usadas só quando acontece algo (cancelamento): ficam fora da "próxima mensagem" sugerida. */
 export const SITUATIONAL_STAGES = ['remarcacao', 'pos', 'cobranca', 'esis', 'filtro']
 export const quickStageLabel = (s) => (QUICK_STAGES.find(([k]) => k === s) || [null, 'Outras'])[1]

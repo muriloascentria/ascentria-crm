@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { invokeFn, supabase } from '../lib/supabase'
 import { useApp } from '../lib/store'
-import { waLink, abrirWhatsApp } from '../lib/manual'
+import { waLink, abrirWhatsApp, fillRemetente } from '../lib/manual'
 
 /**
  * Termo de cancelamento (distrato) do card: ver o termo, enviar para assinatura por e-mail (Autentique)
  * e abrir o WhatsApp com a mensagem pronta avisando o lead. Mesmo fluxo do contrato.
  */
 export default function TermoCancelamento({ deal, contato }) {
-  const { toast } = useApp()
+  const { toast, profile } = useApp()
   const [d, setD] = useState(deal)
   const [busy, setBusy] = useState('')
   const [previa, setPrevia] = useState(null) // revisão antes de enviar: { texto, email, nome, signatario }
@@ -57,12 +57,12 @@ export default function TermoCancelamento({ deal, contato }) {
     else if (!silencioso) toast(data?.error || 'Não consegui conferir.', 'err')
   }
   const avisar = () => {
-    const msg = [
-      `Oi, ${nome}! Aqui é o Enfermeiro Murilo 🤓`,
+    const msg = fillRemetente([
+      `Oi, ${nome}! Aqui é {{remetente}}, do time do Enfermeiro Murilo.`,
       `Acabei de enviar para o seu e-mail (${email}) o *Termo de Cancelamento da Mentoria Essência*, pela Autentique, para assinatura eletrônica.`,
-      'É só abrir o e-mail, conferir e assinar. Se não encontrar, dá uma olhadinha na caixa de spam 😉',
-      'Foi um prazer ter você com a gente, e as portas continuam abertas. Qualquer dúvida, estou por aqui.',
-    ].join('\n\n')
+      'Peço que você leia com calma e, se estiver tudo certo, é só assinar. Assim que você assinar, a cópia assinada chega automaticamente no seu e-mail. Se não encontrar o e-mail, dá uma olhadinha na caixa de spam.',
+      'Se precisar conversar sobre algum ponto, é só me chamar aqui.',
+    ].join('\n\n'), profile)
     const link = waLink(contato, msg)
     if (!link) return toast('Este contato não tem telefone cadastrado.', 'err')
     abrirWhatsApp(link)
