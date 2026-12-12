@@ -253,7 +253,6 @@ export default function Pipeline() {
         </div>
         <div className="row wrap" style={mobile ? { width: '100%' } : undefined}>
           <input className="input" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} style={mobile ? { flex: '1 1 150px', width: 'auto' } : { width: 200 }} />
-          <label className="check small"><input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} /> Só meus</label>
           {DEMO && pipeStages.some((s) => s.role) && <button className="btn" title="Simula uma mensagem no direct do Instagram contendo um celular" onClick={async () => { const r = await simulateInstagramDM(); toast(`DM recebida: ${r.name} entrou em Recebidos`); load() }}>📷 Simular DM do Instagram</button>}
           {DEMO && pipeStages.some((s) => s.role) && <button className="btn" title="Simula a passagem de 1 dia e roda o motor da cadência" onClick={async () => { const r = await runCadenceNow(); toast(`+1 dia: ${r.cadence.advanced} avançou, ${r.cadence.archived} perdido cadência, ${r.cadence.reactivated} reativado`); load() }}>⏩ Simular +1 dia</button>}
           {manual && hasCadence && <button className={'btn' + (mobile ? ' primary' : '')} style={mobile ? { flex: 1, justifyContent: 'center' } : undefined} onClick={() => setHojeAberto(true)} title="Quem precisa receber a mensagem da sequência hoje, pelo seu WhatsApp">📲 Para contatar hoje <b>{paraHoje.length}</b></button>}
@@ -342,7 +341,7 @@ export default function Pipeline() {
                 onDrop={(e) => { e.preventDefault(); setOver(null); moveTo(dragId, s.id); setDragId(null) }}>
                 <div className="col-head" style={{ '--stage-color': s.color }}>
                   <div className="name"><span>{s.name}{unreadN > 0 && <span className="unread-pill" title="respostas não lidas">{unreadN} {unreadN === 1 ? 'nova' : 'novas'}</span>}</span><span className="muted">{items.length}</span></div>
-                  <div className="small muted">{s.probability}%{s.role === 'day' && s.advance_after_days ? ` · ${s.advance_after_days}d` : ''}</div>
+                  {s.role === 'day' && s.advance_after_days ? <div className="small muted">{s.advance_after_days}d</div> : null}
                   {s.role && <div className="role-chip">{{ inbox: 'entrada automática · mover manualmente', day: s.auto_send ? 'envio automático' : 'mensagem manual', responsive: manual ? 'respondeu · fica aqui até você mover' : 'respondeu · volta à sequência após 24h parado', archived: pipe?.reactivate_enabled ? `volta ao Dia 1 em ${pipe.archive_months ?? 4} meses` : 'arquivado · sem reativação', reactivate: 'chamar de novo' }[s.role]}</div>}
                   {s.role === 'inbox' && items.length > 0 && <button className="btn sm" style={{ marginTop: 4, justifyContent: 'center' }} onClick={bulkMove}>Mover em lote para o Dia 1 →</button>}
                   {!manual && s.role === 'day' && s.id === pipeStages.find((x) => x.role === 'day')?.id && sent24 !== null && (
