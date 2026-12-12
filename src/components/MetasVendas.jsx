@@ -13,7 +13,7 @@ const ordemRanking = (a, b) => b.vendas - a.vendas || b.conversao - a.conversao 
 // Conversão = vendas feitas em sessão ÷ sessões realizadas (venda fechada depois, sem sessão no Plat, não entra na conta)
 const convSessoes = (p) => ({ ...p, conversao: p.sessoes ? Math.round((p.vendas - (p.sem_sessao || 0)) / p.sessoes * 1000) / 10 : 0 })
 
-const medalha = (i, tem) => (tem && i === 0 ? '🥇' : tem && i === 1 ? '🥈' : tem && i === 2 ? '🥉' : i + 1)
+const medalha = (i, tem) => (tem && i === 0 ? '🥇' : tem && i === 1 ? '🥈' : tem && i === 2 ? '🥉' : tem && i === 3 ? '🏅' : i + 1)
 
 function Bloco({ rot, valor, meta, sufixo, mes }) {
   const pct = meta ? Math.min(100, Math.round((valor / meta) * 100)) : 0
@@ -78,7 +78,8 @@ function Objecoes({ titulo, mes, d90 }) {
 
 /** Só os dois rankings do mês (vendas novas e upsell/renovação), para o Painel: uma linha por consultor, sem rolar para o lado. */
 // Upgrade/upsell/renovação: a Adriana não faz esse trabalho e sai do ranking (Murilo, 04/12/2026)
-const rankUpsell = (l) => (l || []).filter((p) => !/^adriana/i.test(String(p.nome || '')))
+// venda fechada em dupla (ex.: "Diego e Carmem") não entra no ranking de upgrade/upsell/renovação (Murilo, 12/12/2026)
+const rankUpsell = (l) => (l || []).filter((p) => !/^adriana/i.test(String(p.nome || '')) && !/\s(e|&)\s/i.test(String(p.nome || '')))
 
 function TabelaRanking({ cols, linhas }) {
   // uma linha por consultor, tudo na mesma linha (cabe no celular): medalha, nome e os números
