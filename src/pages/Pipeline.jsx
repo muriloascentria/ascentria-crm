@@ -343,7 +343,6 @@ export default function Pipeline() {
                   <div className="name"><span>{s.name}{unreadN > 0 && <span className="unread-pill" title="respostas não lidas">{unreadN} {unreadN === 1 ? 'nova' : 'novas'}</span>}</span><span className="muted">{items.length}</span></div>
                   {s.role === 'day' && s.advance_after_days ? <div className="small muted">{s.advance_after_days}d</div> : null}
                   {s.role && <div className="role-chip">{{ inbox: 'entrada automática · mover manualmente', day: s.auto_send ? 'envio automático' : 'mensagem manual', responsive: manual ? 'respondeu · fica aqui até você mover' : 'respondeu · volta à sequência após 24h parado', archived: pipe?.reactivate_enabled ? `volta ao Dia 1 em ${pipe.archive_months ?? 4} meses` : 'arquivado · sem reativação', reactivate: 'chamar de novo' }[s.role]}</div>}
-                  {s.role === 'inbox' && items.length > 0 && <button className="btn sm" style={{ marginTop: 4, justifyContent: 'center' }} onClick={bulkMove}>Mover em lote para o Dia 1 →</button>}
                   {!manual && s.role === 'day' && s.id === pipeStages.find((x) => x.role === 'day')?.id && sent24 !== null && (
                     <div className="small" style={{ marginTop: 2, color: sent24 >= (pipe?.daily_limit ?? 250) ? 'var(--danger)' : 'var(--muted)' }} title="Conversas iniciadas pela empresa (templates) nas últimas 24h × limite da Meta">últimas 24h: <b>{sent24}</b> / {pipe?.daily_limit ?? 250} envios</div>
                   )}
