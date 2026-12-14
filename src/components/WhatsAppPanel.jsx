@@ -11,7 +11,7 @@ import { Field } from './ui'
 import { callCalendar, fillSlots, slotLabel } from '../lib/calendar'
 import { leadAssinouEm } from '../lib/contrato'
 const PIPE_ESIS = 'a465af9b-4756-47d0-9de5-8990ebe32f50' // funil eSIS (27/11/2026)
-import { isManual, waLink, abrirWhatsApp, stageText, messageStage, podeReceber, marcarEnviado, desfazerEnviado, marcarRespondeu, fillRemetente } from '../lib/manual'
+import { isManual, waLink, abrirWhatsApp, stageText, messageStage, podeReceber, marcarEnviado, desfazerEnviado, marcarRespondeu, fillRemetente, comNome, firstName as primeiroNome } from '../lib/manual'
 
 /** Conversa de WhatsApp de um contato (com envio). deal opcional para vincular e calcular a janela de 24h. */
 const TODOS = '__todos'
@@ -261,7 +261,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
       const doEsis = q.stage === 'esis' || String(q.title || '').startsWith('eSIS · ')
       return ehEsis ? doEsis : !doEsis
     })))
-    supabase.from('contacts').select('id,name,phone,wa_id,source,optin,marketing_opt_out').eq('id', contactId).single().then(({ data }) => { setContato(data || null); setFirstName((data?.name || '').split(' ')[0]) })
+    supabase.from('contacts').select('id,name,phone,wa_id,source,optin,marketing_opt_out').eq('id', contactId).single().then(({ data }) => { setContato(data || null); setFirstName(primeiroNome(data?.name || '')) })
   }, [contactId, deal?.pipeline_id]) // eslint-disable-line react-hooks/exhaustive-deps
   // {{consultora}}: quem fez a reunião (ex.: "a Carmem", "o Diego")
   const consultoraTxt = () => {
@@ -270,7 +270,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
   }
   // {{link_material}}: link próprio do lead para o PDF do eSIS (o card registra quando ele abre)
   const linkMaterial = () => `${window.location.origin}/m/${String(deal?.id || '').slice(0, 8)}`
-  const fill = (t = '') => fillSlots(fillMeeting(fillRemetente(t, profile).replace(/{{link_material}}/g, linkMaterial()).replace(/{{primeiro_nome}}/g, firstName).replace(/{{nome}}/g, firstName).replace(/{{consultora}}/g, consultoraTxt()), meeting), offered)
+  const fill = (t = '') => fillSlots(fillMeeting(fillRemetente(comNome(t, firstName), profile).replace(/{{link_material}}/g, linkMaterial()).replace(/{{consultora}}/g, consultoraTxt()), meeting), offered)
   const pick = (q) => {
     setShowQuick(false)
     setPickedId(q.id)

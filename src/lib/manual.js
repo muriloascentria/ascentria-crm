@@ -38,12 +38,35 @@ export const abrirWhatsApp = (link) => {
   window.open(link, noCelular() ? '_blank' : 'crm-whatsapp')
 }
 
-export const firstName = (name = '') => String(name).trim().split(/\s+/)[0] || ''
+// Primeiro nome para usar na mensagem: pula títulos (Dra., Enf.), ignora @/números/emojis,
+// usa só a 1ª parte de um @ do Instagram ("simone.autentica" → "Simone") e põe a inicial maiúscula.
+// Sem nome aproveitável (ex.: o card tem só o telefone), devolve '' e a mensagem sai sem nome.
+const TITULOS = /^(dra?|drª|dr\.ª|enf|enfª|enfa|prof|profa|profª|sr|sra|srta)\.?$/i
+export const firstName = (name = '') => {
+  const partes = String(name).trim().split(/\s+/).filter(Boolean)
+  for (const bruto of partes) {
+    if (TITULOS.test(bruto)) continue
+    const p = bruto.replace(/^@/, '').split(/[._\-]/)[0].replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '')
+    if (p.length < 2) continue
+    // tudo maiúsculo ou tudo minúsculo → "Maria"; misto (ex.: "RebecaeSarah") fica como está, só com a inicial maiúscula
+    const resto = p === p.toLocaleUpperCase('pt-BR') || p === p.toLocaleLowerCase('pt-BR') ? p.slice(1).toLocaleLowerCase('pt-BR') : p.slice(1)
+    return p.charAt(0).toLocaleUpperCase('pt-BR') + resto
+  }
+  return ''
+}
+/** Troca {{primeiro_nome}}/{{nome}} pelo nome; sem nome, ajusta a frase ("Oi, !" → "Oi!"). */
+export const comNome = (texto = '', nome = '') => {
+  if (nome) return String(texto).replace(/{{\s*(primeiro_nome|nome)\s*}}/g, nome)
+  return String(texto)
+    .replace(/,\s*{{\s*(primeiro_nome|nome)\s*}}\s*([!?.,])/g, '$2')
+    .replace(/(^|\n)\s*{{\s*(primeiro_nome|nome)\s*}}\s*,\s*(\S)/g, (_, a, _b, c) => a + c.toLocaleUpperCase('pt-BR'))
+    .replace(/{{\s*(primeiro_nome|nome)\s*}}/g, '')
+}
 
 /** Texto da mensagem da coluna (Dia 1…Dia 5) com o primeiro nome do lead.
  *  Um card pode ter mensagem própria para um dia (deal.custom.mensagens["Dia 1"]), para casos especiais. */
 export const stageText = (stage, name, deal, profile) =>
-  fillRemetente(String(deal?.custom?.mensagens?.[stage?.name] || stage?.message_text || '').replace(/{{\s*(primeiro_nome|nome)\s*}}/g, firstName(name)), profile)
+  fillRemetente(comNome(String(deal?.custom?.mensagens?.[stage?.name] || stage?.message_text || ''), firstName(name)), profile)
 
 /** {{remetente}}: quem está logado no CRM e manda a mensagem, com o artigo ("a Mari", "o Diego").
  *  A Mariane assina como Mari. Sem usuário identificado, sai "a Mari". */
