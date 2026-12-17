@@ -157,8 +157,9 @@ Deno.serve(async (req) => {
     const idsVenda = (vs ?? []).filter((r: any) => r.resultado === 'Vendido').map((r: any) => r.id)
     const upsellCRM = new Set<string>()
     if (idsVenda.length) {
-      const { data: ds } = await admin.from('deals').select('plat_sessao_id, sessao_registro').in('plat_sessao_id', idsVenda)
-      for (const d of ds ?? []) if ((d as any).sessao_registro?.upsell === true) upsellCRM.add((d as any).plat_sessao_id)
+      const { data: ds } = await admin.from('deals').select('plat_sessao_id, sessao_registro, contrato').in('plat_sessao_id', idsVenda)
+      // contrato de renovação ou upgrade (botão do contrato, 17/12/2026) também marca a venda como renovação/upgrade
+      for (const d of ds ?? []) if ((d as any).sessao_registro?.upsell === true || ['renovacao', 'upgrade'].includes((d as any).contrato?.tipo_contrato)) upsellCRM.add((d as any).plat_sessao_id)
     }
     // Caixa do CRM (contratos): marca os upsells/renovações e o valor dos novos contratos.
     // Upsell/renovação lançado no caixa também tira a sessão das vendas novas (pelo nome do lead), se o Plat ainda não marcou.
@@ -199,7 +200,17 @@ Deno.serve(async (req) => {
         const n = quem(deSessao), nv = fechou ? quem(fechou) : n
         if (!n || /viviane/i.test(n)) continue
         const p = por[n] ??= novo(n)
-        if (up) { if (r.presenca === 'Show') p.sessoes_upsell++; continue }
+        if (up) {
+          if (r.presenca === 'Show') p.sessoes_upsell++
+          // renovação/upgrade vendido registrado na sessão conta no quadro, mesmo sem lançamento no caixa do CRM
+          // (com lançamento de upsell no caixa para o mesmo lead, quem conta é o caixa, para não contar duas vezes)
+          if (vendaConta(r) && !upsellNome.has(sem(r.lead_nome)) && nv && !/viviane/i.test(nv)) {
+            const pv = por[nv] ??= novo(nv)
+            const v = Number(r.valor_numerico) || 0
+            pv.upsells++; pv.valor_upsell += v; mes.upsells++; mes.valor_upsell += v
+          }
+          continue
+        }
         if (show) p.sessoes++; else if (r.presenca === 'No-show') p.noshow++
         if (venda && nv && !/viviane/i.test(nv)) {
           const pv = por[nv] ??= novo(nv)
@@ -210,12 +221,12 @@ Deno.serve(async (req) => {
     }
     // Venda fechada no CRM sem sessão no Registro do Plat (ex.: fechou depois, no follow-up): conta a venda para o consultor do card.
     const vendidosPlat = new Set((vs ?? []).filter((r: any) => r.resultado === 'Vendido').map((r: any) => sem(r.lead_nome)))
-    let qWon = admin.from('deals').select('id, title, value, closed_at, plat_sessao_id, sessao_registro, contact:contacts(name, source), seller:calendar_sellers(name)')
+    let qWon = admin.from('deals').select('id, title, value, closed_at, plat_sessao_id, sessao_registro, contrato, contact:contacts(name, source), seller:calendar_sellers(name)')
       .eq('status', 'won').is('plat_sessao_id', null)
     if (pipe?.id) qWon = qWon.eq('pipeline_id', pipe.id)
     const { data: wonRows, error: wonErr } = await qWon
     if (wonErr) console.log('vendas sem sessão:', wonErr.message)
-    const candidatos = (wonRows ?? []).filter((d: any) => !/teste/i.test(d.title || '') && d.contact?.source !== 'CRM antigo' && d.sessao_registro?.upsell !== true && d.sessao_registro?.bolsa !== true)
+    const candidatos = (wonRows ?? []).filter((d: any) => !/teste/i.test(d.title || '') && d.contact?.source !== 'CRM antigo' && d.sessao_registro?.upsell !== true && d.sessao_registro?.bolsa !== true && !['renovacao', 'upgrade'].includes(d.contrato?.tipo_contrato))
     const ultimoGanho: Record<string, string> = {}
     if (candidatos.length) {
       const { data: stWon } = await admin.from('stages').select('id').eq('kind', 'won')

@@ -10,6 +10,11 @@ import { fmtDateTime } from '../lib/utils'
 import { Field } from './ui'
 import { callCalendar, fillSlots, slotLabel } from '../lib/calendar'
 import { leadAssinouEm } from '../lib/contrato'
+// rótulo do botão do contrato: diferencia contrato novo de renovação e upgrade (Murilo, 17/12/2026)
+const tipoContrato = (deal) => {
+  const t = deal?.contrato?.tipo_contrato || (/renova/i.test(deal?.title || '') ? 'renovacao' : /upgrade/i.test(deal?.title || '') ? 'upgrade' : 'novo')
+  return t === 'renovacao' ? 'Contrato de renovação' : t === 'upgrade' ? 'Contrato de upgrade' : 'Contrato'
+}
 const PIPE_ESIS = 'a465af9b-4756-47d0-9de5-8990ebe32f50' // funil eSIS (27/11/2026)
 import { isManual, waLink, abrirWhatsApp, stageText, messageStage, podeReceber, marcarEnviado, desfazerEnviado, marcarRespondeu, fillRemetente, comNome, firstName as primeiroNome } from '../lib/manual'
 
@@ -637,7 +642,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
       {deal?.id && (
         <div className="acoes-topo">
           <button type="button" className={`btn acao-topo${deal.contrato_status === 'assinado' ? ' ok' : ''}`} onClick={() => setContratoAberto(true)} title="Gerar, conferir e enviar o contrato da Mentoria Essência">
-            📄 Contrato{deal.contrato_status === 'assinado' ? ' ✓ assinado' : deal.contrato_status === 'enviado' ? ' · enviado' : deal.contrato_url ? ' · gerado' : ''}
+            📄 {tipoContrato(deal)}{deal.contrato_status === 'assinado' ? ' ✓ assinado' : deal.contrato_status === 'enviado' ? ' · enviado' : deal.contrato_url ? ' · gerado' : ''}
           </button>
           {settings?.pix_key && (
             <button type="button" className="btn acao-topo" onClick={pixTopo} title={win ? 'Copia a chave Pix e coloca na caixa de mensagem' : 'Copia a chave Pix'}>💠 Pix</button>
@@ -727,7 +732,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
           <MeetingFiles deal={deal} contato={contato} firstName={firstName} />
           <div className="passo-acoes">
             {onAbrirSessao && <button type="button" className="btn" onClick={onAbrirSessao}>📝 Registrar a sessão</button>}
-            <button type="button" className="btn" onClick={() => setContratoAberto(true)}>📄 Contrato{deal.contrato_status === 'assinado' ? ' ✓' : deal.contrato_url ? ' •' : ''}</button>
+            <button type="button" className="btn" onClick={() => setContratoAberto(true)}>📄 {tipoContrato(deal)}{deal.contrato_status === 'assinado' ? ' ✓' : deal.contrato_url ? ' •' : ''}</button>
             {podeCancelar && <button type="button" className="btn ghost sm" onClick={leadCancelou} disabled={calBusy === 'cancel'}>↺ Não aconteceu → Remarcar</button>}
           </div>
           {continuacaoUI}
@@ -739,7 +744,7 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
           <div className="passo-tit">🎉 Vendido</div>
           <div className="small">{deal.contrato_status === 'assinado' ? '✅ Contrato assinado pelo lead e pelo Murilo.' : deal.contrato_status === 'enviado' ? (leadAssinouEm(deal, settings) ? '✍️ O lead já assinou o contrato. Falta só a assinatura do Murilo.' : '📨 Contrato enviado, aguardando a assinatura do lead.') : 'Contrato ainda não gerado.'}</div>
           <div className="passo-acoes">
-            <button type="button" className="btn" onClick={() => setContratoAberto(true)}>📄 Contrato</button>
+            <button type="button" className="btn" onClick={() => setContratoAberto(true)}>📄 {tipoContrato(deal)}</button>
             {deal.contrato_arquivo_url && <a className="btn ghost sm" href={deal.contrato_arquivo_url} target="_blank" rel="noreferrer">📁 Contrato assinado no Drive</a>}
           </div>
         </div>
@@ -771,9 +776,9 @@ export default function WhatsAppPanel({ contactId, deal, onSent, onStageChanged,
           {mode === 'interactive' && <button type="button" className="active">Pergunta com opções</button>}
           {mode === 'sequence' && <button type="button" className="active">Sequência · {seq.parts.length} mensagens</button>}
           <span className="grow" />
-          {deal?.id && (deal.meeting_date || deal.contrato_url || deal.custom?.contrato_plat || deal.pipeline_id === PIPE_ESIS) && (
-            <button type="button" onClick={() => setContratoAberto(true)} title="Gerar o contrato da Mentoria Essência para este lead">
-              📄 Contrato{deal.contrato_status === 'assinado' ? ' ✓' : deal.contrato_url ? ' •' : ''}
+          {deal?.id && (
+            <button type="button" onClick={() => setContratoAberto(true)} title="Gerar o contrato (novo, renovação ou upgrade) para este card">
+              📄 {tipoContrato(deal)}{deal.contrato_status === 'assinado' ? ' ✓' : deal.contrato_url ? ' •' : ''}
             </button>
           )}
           {settings?.pix_key && (

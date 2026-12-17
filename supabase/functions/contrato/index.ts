@@ -123,6 +123,20 @@ export const GARANTIA = [
   { rotulo: '12.6.', texto: ' A garantia de entrega refere-se ao cumprimento das entregas da Mentoria e não a resultados financeiros. Metas, exemplos e projeções de faturamento mencionados na Consultoria Gratuita têm caráter ilustrativo, nos termos das cláusulas 12.1 a 12.4.' },
   { rotulo: '12.7.', texto: ' Caso alguma das entregas apresentadas não seja cumprida dentro do prazo de vigência, o CONTRATANTE terá direito ao reembolso integral dos valores pagos, mediante solicitação por escrito pelos canais oficiais do CONTRATADO.' },
 ]
+// renovação e upgrade (Murilo, 17/12/2026): a garantia se refere à proposta de renovação/upgrade, não à Consultoria Gratuita
+export const TIPOS_CONTRATO: Record<string, { titulo: string; nome: string; proposta: string }> = {
+  renovacao: { titulo: 'CONTRATO DE RENOVAÇÃO', nome: 'Contrato de Renovação', proposta: 'na proposta de renovação' },
+  upgrade: { titulo: 'CONTRATO DE UPGRADE', nome: 'Contrato de Upgrade', proposta: 'na proposta de upgrade' },
+}
+const garantiaDo = (tipo: string) => {
+  const t = TIPOS_CONTRATO[tipo]
+  if (!t) return GARANTIA
+  return [
+    { rotulo: '12.5. Garantia de entrega.', texto: ` O CONTRATADO garante que todas as entregas apresentadas ao CONTRATANTE ${t.proposta} que deu origem a esta contratação, tais como o sistema tecnológico, os encontros, os conteúdos, os materiais e o suporte, serão efetivamente cumpridas e disponibilizadas dentro dos 12 (doze) meses de vigência deste contrato.` },
+    { rotulo: '12.6.', texto: ` A garantia de entrega refere-se ao cumprimento das entregas da Mentoria e não a resultados financeiros. Metas, exemplos e projeções de faturamento mencionados ${t.proposta} têm caráter ilustrativo, nos termos das cláusulas 12.1 a 12.4.` },
+    GARANTIA[2],
+  ]
+}
 
 /**
  * Acrescenta ao contrato (depois de trocar os campos):
@@ -130,7 +144,8 @@ export const GARANTIA = [
  *  - a cláusula especial (se preenchida) como seção "20. DA CLÁUSULA ESPECIAL", antes de "E, por estarem de acordo".
  * Se o modelo mudar e o parágrafo de referência não for achado, a garantia entra antes das assinaturas.
  */
-async function inserirClausulas(tk: string, docId: string, especial: string) {
+async function inserirClausulas(tk: string, docId: string, especial: string, tipo = 'novo') {
+  const GAR = garantiaDo(tipo)
   const d = await g(tk, `${DOCS}/${docId}?fields=body(content(startIndex,endIndex,paragraph(elements(textRun(content)))))`)
   const pars = (d.body?.content ?? []).filter((el: any) => el.paragraph).map((el: any) => ({
     s: el.startIndex as number, e: el.endIndex as number,
@@ -143,7 +158,7 @@ async function inserirClausulas(tk: string, docId: string, especial: string) {
   const ancoraFecho = fecho ? fecho.s : null
   const antesFecho: { titulo?: string; rotulo: string; texto: string }[] = []
   if (especial) antesFecho.push({ titulo: '20. DA CLÁUSULA ESPECIAL', rotulo: '20.1.', texto: ` Além das condições acima, as Partes acordam expressamente o seguinte: ${especial.replace(/\s*\n\s*/g, ' ')}` })
-  if (!p124 && ancoraFecho != null) GARANTIA.forEach((c) => antesFecho.unshift({ rotulo: c.rotulo, texto: c.texto }))
+  if (!p124 && ancoraFecho != null) GAR.forEach((c) => antesFecho.unshift({ rotulo: c.rotulo, texto: c.texto }))
   if (ancoraFecho != null && antesFecho.length) {
     let pos = ancoraFecho
     for (const c of antesFecho) {
@@ -164,7 +179,7 @@ async function inserirClausulas(tk: string, docId: string, especial: string) {
   if (p124) {
     // novo parágrafo logo depois do 12.4 (antes da quebra de linha que fecha o parágrafo)
     let pos = p124.e - 1
-    for (const c of GARANTIA) {
+    for (const c of GAR) {
       const bloco = '\n\n' + c.rotulo + c.texto
       reqs.push({ insertText: { location: { index: pos }, text: bloco } })
       reqs.push({ updateTextStyle: { range: { startIndex: pos + 2, endIndex: pos + bloco.length }, textStyle: { bold: false }, fields: 'bold' } })
@@ -495,7 +510,9 @@ Deno.serve(async (req) => {
     // cópia do modelo (se a vendedora ainda não tem acesso ao modelo, o dono do modelo libera leitura para ela)
     // prévia (botão "Ver o contrato"): só cria o documento para ler; não mexe no card nem envia para assinatura
     const previa = b.previa === true
-    const titulo = `${previa ? 'PRÉVIA - ' : ''}Contrato Mentoria Essência - ${nome} - ${dataIso.split('-').reverse().join('/')}`
+    const tipo = TIPOS_CONTRATO[txt(x.tipo_contrato, 20)] ? txt(x.tipo_contrato, 20) : 'novo'
+    const tipoInfo = TIPOS_CONTRATO[tipo]
+    const titulo = `${previa ? 'PRÉVIA - ' : ''}${tipoInfo ? `${tipoInfo.nome} - ` : 'Contrato '}Mentoria Essência - ${nome} - ${dataIso.split('-').reverse().join('/')}`
     const copiar = () => g(tk, `${DRIVE}/${encodeURIComponent(modelo)}/copy?fields=id,webViewLink&supportsAllDrives=true`, { method: 'POST', body: JSON.stringify({ name: titulo, parents: [pasta] }) })
     let doc: any
     try { doc = await copiar() } catch (e) {
@@ -527,10 +544,16 @@ Deno.serve(async (req) => {
           { replaceAllText: { containsText: { text: '{{VALOR_PARCELA}} ({{VALOR_PARCELA_EXTENSO}})', matchCase: true }, replaceText: 'não se aplica' } },
         ] : []),
         ...Object.entries(campos).map(([k, v]) => ({ replaceAllText: { containsText: { text: `{{${k}}}`, matchCase: true }, replaceText: v } })),
+        // renovação / upgrade: título e abertura próprios (o resto do contrato é o mesmo do contrato novo)
+        ...(tipoInfo ? [
+          { replaceAllText: { containsText: { text: 'CONTRATO DE PRESTAÇÃO DE SERVIÇOS', matchCase: true }, replaceText: tipoInfo.titulo } },
+          { replaceAllText: { containsText: { text: 'Resolvem celebrar o presente Contrato de Prestação de Serviços, mediante as cláusulas e condições seguintes.', matchCase: false },
+            replaceText: `Considerando que o(a) CONTRATANTE já participa da Mentoria Essência, ${/^\d{4}-\d{2}-\d{2}$/.test(txt(x.contrato_anterior_data)) ? `nos termos do contrato celebrado em ${dataBR(txt(x.contrato_anterior_data))}` : 'nos termos de contrato anteriormente celebrado entre as Partes'}, resolvem celebrar o presente ${tipoInfo.nome}, ${tipo === 'upgrade' ? 'que amplia a sua participação no programa' : 'que dá continuidade à sua participação no programa por um novo período de vigência'}, mediante as cláusulas e condições seguintes.` } },
+        ] : []),
       ] }),
     })
     // garantia de entrega (12.5 a 12.7) e cláusula especial (20, opcional, antes das assinaturas)
-    await inserirClausulas(tk, doc.id, txt(x.clausula_especial, 3000))
+    await inserirClausulas(tk, doc.id, txt(x.clausula_especial, 3000), tipo)
     const conteudo = await g(tk, `${DOCS}/${doc.id}?fields=body(content(startIndex,endIndex,paragraph(elements(startIndex,endIndex,textRun(textStyle(backgroundColor))))))`)
     const ranges: { s: number; e: number }[] = []
     for (const el of conteudo.body?.content ?? []) for (const pe of el.paragraph?.elements ?? []) {

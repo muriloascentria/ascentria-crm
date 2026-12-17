@@ -4,6 +4,7 @@ import { useApp } from '../lib/store'
 import { fmtDateTime } from '../lib/utils'
 import { Field, Modal } from './ui'
 
+export const TIPO_NOME = { novo: 'Contrato novo', renovacao: 'Renovação', upgrade: 'Upgrade' }
 const FORMAS = ['Pix', 'Pix + cartão de crédito', 'Cartão de crédito', 'Boleto', 'Pix + boleto']
 const hojeISO = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10)
 const maisUmAno = (ym) => `${Number(ym.slice(0, 4)) + 1}${ym.slice(4)}`
@@ -83,6 +84,8 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
       // condição oficial da Mentoria (Murilo, 04/12/2026): entrada de R$ 2.500 + 6x de R$ 1.582,83 (já vem preenchida; dá para mudar)
       valor_total: 'R$ 11.997,00', forma_pagamento: 'Pix + cartão de crédito', entrada: 'R$ 2.500,00', num_parcelas: '6', valor_parcela: 'R$ 1.582,83', parcelamento: 'iguais', vencimentos: '', clausula_especial: '',
       data: hoje, vigencia_inicio: hoje.slice(0, 7), vigencia_fim: maisUmAno(hoje.slice(0, 7)),
+      // tipo de contrato (Murilo, 17/12/2026): novo, renovação ou upgrade; card com "Renovação"/"Upgrade" no nome já abre no tipo certo
+      tipo_contrato: /renova/i.test(deal.title || '') ? 'renovacao' : /upgrade/i.test(deal.title || '') ? 'upgrade' : 'novo',
       ...(salvo || {}),
     }
   })
@@ -102,6 +105,38 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
   const grupos = Array.isArray(f.grupos) && f.grupos.length ? f.grupos : [{ qtd: '', valor: '' }, { qtd: '', valor: '' }]
   const setGrupos = (lista) => setF((x) => ({ ...x, grupos: lista }))
   const cronPers = grupos.map((g) => ({ qtd: Number(String(g.qtd || '').replace(/\D/g, '')) || 0, valor: num(g.valor) ?? 0 })).filter((g) => g.qtd > 0 && g.valor > 0)
+
+  // renovação/upgrade: puxa os dados do último contrato assinado da mentorada (mesmo contato ou mesmo nome no contrato)
+  const [anterior, setAnterior] = useState(null)
+  const renov = f.tipo_contrato === 'renovacao' || f.tipo_contrato === 'upgrade'
+  useEffect(() => {
+    if (!renov || anterior) return
+    let vivo = true
+    ;(async () => {
+      const cols = 'id, title, contrato, contrato_assinado_em'
+      let { data } = deal.contact_id
+        ? await supabase.from('deals').select(cols).eq('contact_id', deal.contact_id).eq('contrato_status', 'assinado').neq('id', deal.id).order('contrato_assinado_em', { ascending: false }).limit(1)
+        : { data: [] }
+      if (!data?.length && f.nome) {
+        ({ data } = await supabase.from('deals').select(cols).ilike('contrato->>nome', f.nome.trim()).eq('contrato_status', 'assinado').neq('id', deal.id).order('contrato_assinado_em', { ascending: false }).limit(1))
+      }
+      const a = data?.[0]
+      if (!vivo || !a?.contrato) { if (vivo) setAnterior({ nada: true }); return }
+      setAnterior(a)
+      const c = a.contrato
+      const dataAnt = /^\d{4}-\d{2}-\d{2}$/.test(c.data || '') ? c.data : (a.contrato_assinado_em || '').slice(0, 10)
+      // vigência sugerida: começa no mês seguinte ao fim da vigência anterior
+      const prox = (ym) => { const [y, m] = ym.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}` }
+      setF((x) => ({
+        ...x,
+        nome: x.nome || c.nome || '', email: x.email || c.email || '', cpf: x.cpf || c.cpf || '',
+        endereco: x.endereco || c.endereco || '', bairro: x.bairro || c.bairro || '', cidade_uf: x.cidade_uf || c.cidade_uf || '',
+        contrato_anterior_data: x.contrato_anterior_data || dataAnt,
+        ...(!salvo && /^\d{4}-\d{2}$/.test(c.vigencia_fim || '') ? { vigencia_inicio: prox(c.vigencia_fim), vigencia_fim: maisUmAno(prox(c.vigencia_fim)) } : {}),
+      }))
+    })()
+    return () => { vivo = false }
+  }, [renov]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // nome e e-mail do lead vêm do contato, se já estiverem cadastrados
   useEffect(() => {
@@ -266,7 +301,7 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
     : '✍️ Contrato gerado — ainda não enviado para assinatura'
 
   return (
-    <Modal stack wide title="📄 Contrato — Mentoria Essência" onClose={onClose}
+    <Modal stack wide title={`📄 ${f.tipo_contrato && f.tipo_contrato !== 'novo' ? `Contrato de ${TIPO_NOME[f.tipo_contrato]}` : 'Contrato'} — Mentoria Essência`} onClose={onClose}
       footer={<>
         <span className="grow" />
         {revisar ? (
@@ -323,6 +358,8 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
         const d = revisar.dados
         const mes = (ym) => { const [y, m] = String(ym || '').split('-'); return m ? `${m}/${y}` : '—' }
         const linhas = [
+          ['Tipo de contrato', TIPO_NOME[d.tipo_contrato] || TIPO_NOME.novo],
+          ...(d.tipo_contrato && d.tipo_contrato !== 'novo' ? [['Contrato anterior', d.contrato_anterior_data ? String(d.contrato_anterior_data).split('-').reverse().join('/') : 'não informado']] : []),
           ['Nome completo', d.nome], ['CPF', d.cpf], ['E-mail (assinatura)', d.email],
           ['Endereço', d.endereco], ['Bairro', d.bairro], ['Cidade - UF', d.cidade_uf],
           ['Valor total', brl(num(d.valor_total))], ['Forma de pagamento', d.forma_pagamento],
@@ -365,6 +402,26 @@ function ContratoMentoria({ deal, contato, onClose, onSaved }) { // contato opci
       })()}
       <form id="contratoform" onSubmit={gerar} className="stack contrato-form" style={{ gap: 12, display: revisar ? 'none' : undefined }}>
         <div className="small muted">Os campos abaixo entram no modelo do contrato. Valores por extenso, datas e vigência são escritos automaticamente.</div>
+        <div className="stack" style={{ gap: 6 }}>
+          <b>Tipo de contrato</b>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {Object.entries(TIPO_NOME).map(([k, nome]) => (
+              <button key={k} type="button" className={`btn sm${(f.tipo_contrato || 'novo') === k ? '' : ' ghost'}`} onClick={() => set('tipo_contrato', k)}>{nome}</button>
+            ))}
+          </div>
+          {renov && (
+            <div className="small muted">
+              {anterior?.contrato
+                ? <>Dados puxados do contrato anterior ({anterior.title}{f.contrato_anterior_data ? `, de ${String(f.contrato_anterior_data).split('-').reverse().join('/')}` : ''}). Confira e ajuste valores, parcelas e vigência.</>
+                : anterior?.nada ? 'Não achei contrato anterior assinado desta mentorada no CRM: preencha os dados à mão.' : 'Buscando o contrato anterior…'}
+            </div>
+          )}
+          {renov && (
+            <Field label="Data do contrato anterior">
+              <input className="input" type="date" value={f.contrato_anterior_data || ''} onChange={(e) => set('contrato_anterior_data', e.target.value)} />
+            </Field>
+          )}
+        </div>
         <h3 style={{ margin: '4px 0 0' }}>Contratante</h3>
         <div className="grid2">
           <Field label="Nome completo"><input className="input" value={f.nome} onChange={(e) => set('nome', e.target.value)} required /></Field>

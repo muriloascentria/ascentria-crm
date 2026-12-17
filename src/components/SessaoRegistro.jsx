@@ -55,7 +55,7 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
       lead: contato?.name || deal.title || '',
       whatsapp: contato?.wa_id ? '+' + contato.wa_id : contato?.phone || '',
       vendedor: naLista(primeiroNome(vendedora), VENDEDORES) || naLista(primeiroNome(profile.full_name), VENDEDORES),
-      produto: deal.pipeline_id === PIPE_ESIS ? 'eSIS' : 'Mentoria Essência', upsell: false, formato: 'Videochamada', presenca: '', resultado: '',
+      produto: deal.pipeline_id === PIPE_ESIS ? 'eSIS' : 'Mentoria Essência', upsell: ['renovacao', 'upgrade'].includes(deal.contrato?.tipo_contrato) || /renova|upgrade/i.test(deal.title || ''), formato: 'Videochamada', presenca: '', resultado: '',
       valor: '', objecao1: '', objecao2: '', observacoes: '', contrato: '', video, transcricao,
     }
   })
@@ -174,7 +174,7 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
       <div className="grid2">
         <Field label="Valor"><input className="input" value={f.valor || ''} onChange={(e) => set('valor', e.target.value)} placeholder="Ex.: R$ 5.997,00" /></Field>
         <label className="small" style={{ display: 'flex', alignItems: 'center', gap: 6, alignSelf: 'end', paddingBottom: 8 }}>
-          <input type="checkbox" checked={!!f.upsell} onChange={(e) => set('upsell', e.target.checked)} /> Upsell (upgrade)
+          <input type="checkbox" checked={!!f.upsell} onChange={(e) => set('upsell', e.target.checked)} /> Upsell, upgrade ou renovação
         </label>
       </div>
       <Field label="Objeção 1"><textarea className="input" rows={2} value={f.objecao1 || ''} onChange={(e) => set('objecao1', e.target.value)} /></Field>
