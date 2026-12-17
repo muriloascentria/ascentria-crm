@@ -289,11 +289,13 @@ Deno.serve(async (req) => {
       const homem = /^(diego|murilo)$/i.test(consultora)
       try { await pdfPublico(admin, sa, String(cfg.contract_signer_email || 'murilo@ascentria.com.br'), { id: d.id, relatorio_doc_id: r.id, nome: d.contact?.name || d.title }) } catch { /* o CRM gera o PDF quando a consultora abrir a mensagem */ }
       // {PDF} é trocado pelo link do PDF quando a consultora abre a mensagem no CRM
+      // mensagem sem parabéns (Murilo, 17/12/2026): relatório, o ponto de destaque e a frase do processo de enfermagem
+      const destaque = String(d.relatorio_swot?.destaque || '').trim().replace(/\s*\.$/, '')
       const texto = [
-        `Oi${nome ? `, ${nome}` : ''}! Aqui é ${homem ? 'o' : 'a'} ${consultora}, da equipe do Enfermeiro Murilo. 😊`,
-        'Parabéns pela sua disposição em melhorar o seu negócio! Preparei o seu *Relatório de Diagnóstico Profissional*, com o que você me contou organizado em forças, fraquezas, oportunidades e ameaças.',
-        '📄 Seu relatório em PDF: {PDF}',
-        'Qualquer dúvida, é só me chamar por aqui!',
+        `Oi${nome ? `, ${nome}` : ''}! Aqui é ${homem ? 'o' : 'a'} ${consultora}, da equipe do Enfermeiro Murilo.`,
+        'Segue o seu *Relatório de Diagnóstico Profissional* 📄 {PDF}',
+        ...(destaque ? [`O ponto que mais chamou a minha atenção: *${destaque}.*`] : []),
+        'O que respalda a atuação da enfermagem vai além do cuidado. A diferenciação está em um processo de enfermagem claro, do diagnóstico aos resultados esperados. É isso que protege você e o seu consultório.',
       ].join('\n\n')
       await admin.from('deals').update({ relatorio_doc_id: r.id, relatorio_doc_link: r.link, relatorio_texto: texto, relatorio_pronto_em: new Date().toISOString(), relatorio_erro: null }).eq('id', d.id)
       const { data: jaTem } = await admin.from('activities').select('id').eq('deal_id', d.id).eq('done', false).like('title', '📝 Relatório da consultoria pronto%').limit(1)
@@ -345,9 +347,7 @@ async function gerarDocumento(sa: SA, dono: string, modeloId: string, pastaId: s
     ['T', 'RELATÓRIO DE DIAGNÓSTICO PROFISSIONAL'], ['ST', 'Consultoria Gratuita · Análise SWOT'], ['E', ''],
     ['I', `Participante: ${sw.participante || ''}`], ['I', `Data da consultoria: ${sw.data || ''}`], ['I', `${/^(diego|murilo)\b/i.test(String(sw.consultora || '')) ? 'Consultor' : 'Consultora'} responsável: ${sw.consultora || ''}`],
     ...(sw.local ? [['I', `Local de residência: ${sw.local}`] as [string, string]] : []),
-    ['S', 'APRESENTAÇÃO'],
-    ['P', `Este relatório apresenta o diagnóstico da situação profissional relatada por ${nomeCurto(sw.participante) || `${oa} participante`} durante a consultoria gratuita, organizado no modelo SWOT: forças e fraquezas (fatores internos) e oportunidades e ameaças (fatores externos). As informações registradas correspondem exclusivamente ao que foi relatado ao longo da conversa.`],
-    ['S', 'CONTEXTO E OBJETIVO DECLARADO'], ['P', sw.contexto || ''],
+    // sem a apresentação e sem o contexto (Murilo, 17/12/2026): o relatório vai direto para forças, fraquezas, oportunidades e ameaças
     ['S', 'FORÇAS'], ...(sw.forcas || []).map((x: string) => ['B', x] as [string, string]),
     ['S', 'FRAQUEZAS'], ...(sw.fraquezas || []).map((x: string) => ['B', x] as [string, string]),
     ['S', 'OPORTUNIDADES'], ...(sw.oportunidades || []).map((x: string) => ['B', x] as [string, string]),
