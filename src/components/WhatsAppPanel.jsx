@@ -932,7 +932,7 @@ const FILE_LABEL = { gravacao: '🎥 Gravação', transcricao: '📝 Transcriç�
 
 /** Depois da reunião: links da gravação, transcrição e anotações que o Google Meet anexa ao evento da agenda. */
 function MeetingFiles({ deal, contato, firstName, modo }) {
-  const { toast } = useApp()
+  const { toast, profile } = useApp()
   const [resumo, setResumo] = useState(null) // texto da mensagem com o resumo, em edição
   const [lendo, setLendo] = useState(false)
   const [files, setFiles] = useState(Array.isArray(deal.meeting_files) ? deal.meeting_files : [])
@@ -941,13 +941,18 @@ function MeetingFiles({ deal, contato, firstName, modo }) {
   const [err, setErr] = useState('')
   const [enviadoEm, setEnviadoEm] = useState(deal.relatorio_enviado_em || null)
   // a mensagem diz "PDF (anexo)": a consultora baixa o PDF e anexa na conversa do WhatsApp
-  // Mensagem padrão do relatório (definida pelo Murilo em 02/12/2026), sem pesquisa de satisfação.
+  // Mensagem do relatório (Murilo, 17/12/2026): sem parabéns e sem pergunta; o ponto que mais chamou a atenção
+  // (relatorio_swot.destaque, escrito com o relatório, falando com o lead; sem ele, a linha não entra) e a frase padrão do processo de enfermagem.
   const abrirMensagemRelatorio = () => {
-    const nome = String(contato?.name || deal.title || '').trim().split(/\s+/)[0]
+    const nome = primeiroNome(contato?.name || deal.title || '')
+    const sw = deal.relatorio_swot || {}
+    let destaque = String(sw.destaque || '').trim()
+    destaque = destaque.replace(/\s*\.$/, '')
     setResumo([
-      `Olá${nome ? `, ${nome}` : ''}!\n*Parabéns por participar da Consultoria Gratuita!!!* 👏`,
-      'Conforme combinado, segue o seu *Relatório de Diagnóstico Profissional*: tudo o que você trouxe, organizado em forças, fraquezas, oportunidades e ameaças.',
-      'Um abraço de toda a equipe do Enfermeiro Murilo.',
+      fillRemetente(`Oi${nome ? `, ${nome}` : ''}! Aqui é {{remetente}}, da equipe do Enfermeiro Murilo.`, profile),
+      'Segue o seu *Relatório de Diagnóstico Profissional* 📄',
+      ...(destaque ? [`O ponto que mais chamou a minha atenção: *${destaque}.*`] : []),
+      'O que respalda a atuação da enfermagem vai além do cuidado. A diferenciação está em um processo de enfermagem claro, do diagnóstico aos resultados esperados. É isso que protege você e o seu consultório.',
     ].join('\n\n'))
   }
   const relatorioPronto = !!deal.relatorio_texto
