@@ -324,7 +324,7 @@ function viewFunil() {
   <div class="pills" ${PIPES.length < 2 ? 'hidden' : ''}>${PIPES.map((x) => `<button class="${x.id === p.id ? 'active' : ''}" data-act="pipe" data-id="${x.id}">${esc(x.full)}</button>`).join('')}</div>
   <div class="col-chips">${STG.map((s) => `<button class="col-chip ${s.id === ui.col ? 'on' : ''}" style="--c:${s.color}" data-act="col" data-id="${s.id}">${s.name} <span style="opacity:.7">${inCol(s).length}</span></button>`).join('')}</div>
   <div class="kanban" id="kanban">${STG.map((s) => { const ls = inCol(s); return `<section class="col" data-stage="${s.id}" data-on="${s.id === ui.col ? 1 : 0}" style="--c:${s.color}"><div class="col-head"><span>${s.name}</span><span class="muted">${ls.length}</span></div>
-    <div class="col-body">${ls.map((l) => `<button type="button" class="deal ${isDue(l) ? 'due' : ''}" draggable="true" data-act="open" data-id="${l.id}"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.phone)}${l.origin ? ` · ${esc(l.origin)}` : ''}</div>${isDue(l) ? `<span class="tag">Enviar mensagem do dia ${msgDay(l)}${isDue(l) ? `<span class="tag-x" role="button" tabindex="0" title="Já enviei: apagar a tag" aria-label="Apagar a tag" data-act="untag" data-id="${l.id}">×</span>` : ''}</span>` : ''}${stage(l.stage).role === 'day' ? `<div class="s">Passa para ${l.stage === 'd5' ? 'Perdido cadência' : 'o Dia ' + (stage(l.stage).day + 1)} ${nextIn(l)}</div>` : ''}${noCad(l.pipe) && l.consult && (l.stage === 'a-ag' || l.stage === 'a-hoje') ? `<span class="tag ok">Consulta: ${l.consult === today() ? 'hoje' : fmtDay(l.consult)}</span>` : ''}${l.contrato_status ? `<span class="tag ok">${CST[l.contrato_status]?.[0] || 'Contrato'}</span>` : ''}${noCad(l.pipe) && l.stage === 'a-lost' && l.lost_reason ? `<span class="tag ok">${esc(l.lost_reason)}</span>` : ''}</button>`).join('')}</div></section>` }).join('')}</div>`
+    <div class="col-body">${ls.map((l) => `<button type="button" class="deal ${isDue(l) ? 'due' : ''}" draggable="true" data-act="open" data-id="${l.id}"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.phone)}${l.origin ? ` · ${esc(l.origin)}` : ''}</div>${isDue(l) ? `<span class="tag">Enviar mensagem do dia ${msgDay(l)}${isDue(l) ? `<span class="tag-x" role="button" tabindex="0" title="Já enviei: apagar a tag" aria-label="Apagar a tag" data-act="untag" data-id="${l.id}">×</span>` : ''}</span>` : ''}${stage(l.stage).role === 'day' ? `<div class="s">Passa para ${l.stage === 'd5' ? 'Perdido cadência' : 'o Dia ' + (stage(l.stage).day + 1)} ${nextIn(l)}</div>` : ''}${noCad(l.pipe) && l.consult && (l.stage === 'a-ag' || l.stage === 'a-hoje') ? `<span class="tag ok">Consulta: ${l.consult === today() ? 'hoje' : fmtDay(l.consult)}</span>` : ''}${l.contrato_status ? `<span class="tag ok">${ctrTag(l)}</span>` : ''}${noCad(l.pipe) && l.stage === 'a-lost' && l.lost_reason ? `<span class="tag ok">${esc(l.lost_reason)}</span>` : ''}</button>`).join('')}</div></section>` }).join('')}</div>`
 }
 
 /* ------------------------------------------------ janelas */
@@ -356,6 +356,13 @@ function contratoBox(l) {
       ${st && st !== 'assinado' ? `<button class="btn sm" data-act="ctr-assinado" data-id="${l.id}">Marcar como assinado</button>` : ''}
       ${st === 'assinado' && !l.contrato_autentique_id ? `<button class="btn sm" data-act="ctr-desfazer" data-id="${l.id}">Desfazer "assinado"</button>` : ''}</div></div>`
 }
+function ctrTag(l) {
+  const sg = l.contrato_assinaturas || [], n = sg.filter((a) => a.assinado_em).length
+  if (l.contrato_status !== 'enviado' || !sg.length || !n) return CST[l.contrato_status]?.[0] || 'Contrato'
+  const falta = sg.filter((a) => !a.assinado_em).map((a) => a.email === CLINICA_EMAIL ? 'a clínica' : 'o(a) aluno(a)')
+  return `Contrato: ${n} de ${sg.length} assinaturas · falta ${falta.join(' e ')}`
+}
+const CLINICA_EMAIL = 'contato@rosangelaschwarz.com'
 async function chamarContrato(body) {
   const { data, error } = await sb.functions.invoke('contrato', { body })
   let msg = error?.message
