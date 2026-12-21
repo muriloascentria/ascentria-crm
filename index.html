@@ -350,7 +350,7 @@ function contratoBox(l) {
   return `<div class="ctr"><div class="row" style="justify-content:space-between"><b>Contrato</b>${st ? `<span class="chip" style="--c:${st === 'assinado' ? '#4f9a3a' : st === 'recusado' ? '#b5523b' : '#a5be1e'}">${CST[st]?.[0] || st}</span>` : ''}</div>
     ${!st ? '<p class="small muted" style="margin:6px 0 10px">Nenhum contrato gerado para este lead.</p>' : `<p class="small muted" style="margin:6px 0 8px">Gerado em ${fmtDT(l.contrato_gerado_em)}${l.contrato_assinado_em ? ` · assinado em ${fmtDT(l.contrato_assinado_em)}` : ''}</p>${sigs ? `<ul class="sigs">${sigs}</ul>` : ''}`}
     <div class="row">${st !== 'assinado' ? `<button class="btn ${st ? '' : 'primary'} sm" data-act="ctr-form" data-id="${l.id}">${st ? 'Gerar de novo' : 'Gerar contrato'}</button>` : ''}
-      ${l.contrato_url ? `<a class="btn sm" href="${esc(l.contrato_url)}" target="_blank" rel="noopener">Abrir contrato</a>` : ''}
+      ${l.contrato_doc_id ? `<button class="btn sm" data-act="ctr-ver" data-id="${l.id}">Ver contrato</button>` : ''}
       ${l.contrato_pdf_url ? `<a class="btn sm" href="${esc(l.contrato_pdf_url)}" target="_blank" rel="noopener">PDF assinado</a>` : ''}
       ${l.contrato_autentique_id && st !== 'assinado' ? `<button class="btn sm" data-act="ctr-status" data-id="${l.id}">Verificar assinaturas</button>` : ''}
       ${st && st !== 'assinado' ? `<button class="btn sm" data-act="ctr-assinado" data-id="${l.id}">Marcar como assinado</button>` : ''}
@@ -474,6 +474,15 @@ document.addEventListener('click', (e) => {
   if (a === 'sent') { markSent(l); closeModal(); render(); return toast(`Dia ${msgDay(l)} marcado como enviado`) }
   if (a === 'to') { setStage(l, el.dataset.st); closeModal(); render(); return toast(`${first(l.name)}: ${stage(el.dataset.st).name}`) }
   if (a === 'ctr-form') return openContrato(l)
+  if (a === 'ctr-ver') {
+    const w = window.open('', '_blank'); if (w) w.document.write('<p style="font-family:sans-serif">Abrindo o contrato…</p>')
+    sb.storage.from('contratos').download(l.contrato_doc_id).then(async ({ data, error }) => {
+      if (error || !data) { if (w) w.close(); return toast('Não consegui abrir o contrato.', true) }
+      const url = URL.createObjectURL(new Blob([await data.text()], { type: 'text/html' }))
+      if (w) w.location.href = url; else window.open(url, '_blank')
+    })
+    return
+  }
   if (a === 'ctr-status') { el.disabled = true; return acaoContrato(l, { action: 'status' }, 'Assinaturas atualizadas') }
   if (a === 'ctr-assinado') return confirmBox(`Marcar o contrato de ${l.name} como assinado? O card vai para "Matriculado".`, () => acaoContrato(l, { action: 'assinado' }, 'Contrato marcado como assinado'))
   if (a === 'ctr-desfazer') return acaoContrato(l, { action: 'assinado', desfazer: true }, 'Desfeito')
