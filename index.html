@@ -148,6 +148,14 @@ h1,h2,h3{margin:0;font-family:var(--head);font-weight:700;color:var(--text)}h1{f
 .item pre{margin:0;white-space:pre-wrap;font:inherit;font-size:14px;background:var(--surface-2);border-radius:8px;padding:8px 10px;color:var(--text)}
 .chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:var(--surface-2);border:1px solid var(--border)}
 .chip::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--c)}
+
+.ctr{border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:var(--surface-2)}
+.sigs{margin:0 0 10px;padding-left:4px;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.opts{display:flex;flex-direction:column;gap:6px}
+.opt{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;min-height:32px}
+.opt input{width:18px;height:18px;accent-color:var(--primary)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:640px){.grid2,.grid3{grid-template-columns:1fr}}
 .grp{font-family:var(--head);font-weight:700;font-size:14px;margin:6px 0 -4px}
 
 @media (max-width:860px){
@@ -316,7 +324,7 @@ function viewFunil() {
   <div class="pills" ${PIPES.length < 2 ? 'hidden' : ''}>${PIPES.map((x) => `<button class="${x.id === p.id ? 'active' : ''}" data-act="pipe" data-id="${x.id}">${esc(x.full)}</button>`).join('')}</div>
   <div class="col-chips">${STG.map((s) => `<button class="col-chip ${s.id === ui.col ? 'on' : ''}" style="--c:${s.color}" data-act="col" data-id="${s.id}">${s.name} <span style="opacity:.7">${inCol(s).length}</span></button>`).join('')}</div>
   <div class="kanban" id="kanban">${STG.map((s) => { const ls = inCol(s); return `<section class="col" data-stage="${s.id}" data-on="${s.id === ui.col ? 1 : 0}" style="--c:${s.color}"><div class="col-head"><span>${s.name}</span><span class="muted">${ls.length}</span></div>
-    <div class="col-body">${ls.map((l) => `<button type="button" class="deal ${isDue(l) ? 'due' : ''}" draggable="true" data-act="open" data-id="${l.id}"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.phone)}${l.origin ? ` · ${esc(l.origin)}` : ''}</div>${isDue(l) ? `<span class="tag">Enviar mensagem do dia ${msgDay(l)}${isDue(l) ? `<span class="tag-x" role="button" tabindex="0" title="Já enviei: apagar a tag" aria-label="Apagar a tag" data-act="untag" data-id="${l.id}">×</span>` : ''}</span>` : ''}${stage(l.stage).role === 'day' ? `<div class="s">Passa para ${l.stage === 'd5' ? 'Perdido cadência' : 'o Dia ' + (stage(l.stage).day + 1)} ${nextIn(l)}</div>` : ''}${noCad(l.pipe) && l.consult && (l.stage === 'a-ag' || l.stage === 'a-hoje') ? `<span class="tag ok">Consulta: ${l.consult === today() ? 'hoje' : fmtDay(l.consult)}</span>` : ''}${noCad(l.pipe) && l.stage === 'a-lost' && l.lost_reason ? `<span class="tag ok">${esc(l.lost_reason)}</span>` : ''}</button>`).join('')}</div></section>` }).join('')}</div>`
+    <div class="col-body">${ls.map((l) => `<button type="button" class="deal ${isDue(l) ? 'due' : ''}" draggable="true" data-act="open" data-id="${l.id}"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.phone)}${l.origin ? ` · ${esc(l.origin)}` : ''}</div>${isDue(l) ? `<span class="tag">Enviar mensagem do dia ${msgDay(l)}${isDue(l) ? `<span class="tag-x" role="button" tabindex="0" title="Já enviei: apagar a tag" aria-label="Apagar a tag" data-act="untag" data-id="${l.id}">×</span>` : ''}</span>` : ''}${stage(l.stage).role === 'day' ? `<div class="s">Passa para ${l.stage === 'd5' ? 'Perdido cadência' : 'o Dia ' + (stage(l.stage).day + 1)} ${nextIn(l)}</div>` : ''}${noCad(l.pipe) && l.consult && (l.stage === 'a-ag' || l.stage === 'a-hoje') ? `<span class="tag ok">Consulta: ${l.consult === today() ? 'hoje' : fmtDay(l.consult)}</span>` : ''}${l.contrato_status ? `<span class="tag ok">${CST[l.contrato_status]?.[0] || 'Contrato'}</span>` : ''}${noCad(l.pipe) && l.stage === 'a-lost' && l.lost_reason ? `<span class="tag ok">${esc(l.lost_reason)}</span>` : ''}</button>`).join('')}</div></section>` }).join('')}</div>`
 }
 
 /* ------------------------------------------------ janelas */
@@ -333,6 +341,69 @@ function openNew() {
   </div><div class="modal-foot"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary">Cadastrar</button></div></form>`)
   $('#nf').onsubmit = (e) => { e.preventDefault(); const l = { id: uid(), name: $('#n-n').value.trim(), phone: $('#n-p').value.trim(), pipe: $('#n-s').value, origin: $('#n-o').value, stage: firstStage($('#n-s').value), created_at: new Date().toISOString(), sent_at: null, notes: '', lost_reason: '' }; if (!l.name) return; S.leads.push(l); save(); ui.pipe = l.pipe; closeModal(); render(); toast('Lead cadastrado em Recebidos') }
 }
+/* ------------------------------------------------ contrato (gerado no Google Docs e assinado pela Autentique) */
+const fmtDT = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+const CST = { gerado: ['Contrato gerado', 'ok'], enviado: ['Contrato enviado para assinatura', ''], assinado: ['Contrato assinado', 'ok'], recusado: ['Contrato recusado', ''] }
+function contratoBox(l) {
+  const st = l.contrato_status
+  const sigs = (l.contrato_assinaturas || []).map((a) => `<li>${a.assinado_em ? '✅' : a.recusado_em ? '❌' : '⏳'} ${esc(a.nome || a.email)} <span class="small muted">${a.assinado_em ? 'assinou em ' + fmtDT(a.assinado_em) : a.recusado_em ? 'recusou' : a.visto_em ? 'abriu, ainda não assinou' : 'ainda não assinou'}</span></li>`).join('')
+  return `<div class="ctr"><div class="row" style="justify-content:space-between"><b>Contrato</b>${st ? `<span class="chip" style="--c:${st === 'assinado' ? '#4f9a3a' : st === 'recusado' ? '#b5523b' : '#a5be1e'}">${CST[st]?.[0] || st}</span>` : ''}</div>
+    ${!st ? '<p class="small muted" style="margin:6px 0 10px">Nenhum contrato gerado para este lead.</p>' : `<p class="small muted" style="margin:6px 0 8px">Gerado em ${fmtDT(l.contrato_gerado_em)}${l.contrato_assinado_em ? ` · assinado em ${fmtDT(l.contrato_assinado_em)}` : ''}</p>${sigs ? `<ul class="sigs">${sigs}</ul>` : ''}`}
+    <div class="row">${st !== 'assinado' ? `<button class="btn ${st ? '' : 'primary'} sm" data-act="ctr-form" data-id="${l.id}">${st ? 'Gerar de novo' : 'Gerar contrato'}</button>` : ''}
+      ${l.contrato_url ? `<a class="btn sm" href="${esc(l.contrato_url)}" target="_blank" rel="noopener">Abrir contrato</a>` : ''}
+      ${l.contrato_pdf_url ? `<a class="btn sm" href="${esc(l.contrato_pdf_url)}" target="_blank" rel="noopener">PDF assinado</a>` : ''}
+      ${l.contrato_autentique_id && st !== 'assinado' ? `<button class="btn sm" data-act="ctr-status" data-id="${l.id}">Verificar assinaturas</button>` : ''}
+      ${st && st !== 'assinado' ? `<button class="btn sm" data-act="ctr-assinado" data-id="${l.id}">Marcar como assinado</button>` : ''}
+      ${st === 'assinado' && !l.contrato_autentique_id ? `<button class="btn sm" data-act="ctr-desfazer" data-id="${l.id}">Desfazer "assinado"</button>` : ''}</div></div>`
+}
+async function chamarContrato(body) {
+  const { data, error } = await sb.functions.invoke('contrato', { body })
+  let msg = error?.message
+  if (error) { try { const j = await error.context?.json?.(); if (j?.error) msg = j.error } catch { /* mantém */ } }
+  if (!msg && data?.ok === false) msg = data.error
+  if (msg) throw new Error(msg)
+  return data
+}
+async function acaoContrato(l, body, okMsg) {
+  try { const r = await chamarContrato({ lead_id: l.id, ...body }); await loadLeads(); render(); openLead(l.id); toast(okMsg); return r } catch (e) { toast(e.message, true) }
+}
+const GRUPOS_P = [['1', '20 a 24 de setembro'], ['2', '04 a 08 de outubro'], ['3', '18 a 22 de outubro'], ['4', '08 a 12 de novembro'], ['5', '22 a 26 de novembro'], ['6', '29 de novembro a 03 de dezembro']]
+const OPCOES = [['A', 'À vista com desconto: R$ 10.970,00'], ['B', 'Entrada R$ 2.000,00 (Pix) + 6 × R$ 1.659,00'], ['C', 'Entrada R$ 2.000,00 (Pix) + 12 × R$ 829,50'], ['D', 'Sem entrada: 12 parcelas (total R$ 12.432,16)']]
+function openContrato(l) {
+  const c = l.contrato || {}, v = (k, d = '') => esc(c[k] ?? d), op = c.opcao || 'A', formas = c.formas || []
+  const f = (id, lab, val, extra = '') => `<div class="field"><label for="c-${id}">${lab}</label><input class="input" id="c-${id}" value="${val}" ${extra}></div>`
+  modal(`<form id="cf">${head('Gerar contrato: ' + esc(l.name))}<div class="modal-body">
+    <p class="small muted" style="margin:0">O contrato é criado a partir do modelo do Curso de Habilitação 2027 e enviado por e-mail para o(a) aluno(a) e a Dra. Rosangela assinarem.</p>
+    <div class="grid2">${f('nome', 'Nome completo *', v('nome', l.name), 'required')}${f('cpf', 'CPF *', v('cpf'), 'required inputmode="numeric"')}</div>
+    <div class="grid2">${f('coren', 'COREN (nº e estado)', v('coren'))}${f('email', 'E-mail (recebe o contrato) *', v('email'), 'type="email" required')}</div>
+    ${f('endereco', 'Endereço', v('endereco'))}
+    <div class="grid3">${f('bairro', 'Bairro', v('bairro'))}${f('cep', 'CEP', v('cep'))}${f('cidade_uf', 'Cidade/UF', v('cidade_uf'))}</div>
+    ${f('telefone', 'Telefone/WhatsApp', v('telefone', l.phone))}
+    <div class="field"><label>Condição de pagamento *</label><div class="opts">${OPCOES.map(([k, t]) => `<label class="opt"><input type="radio" name="op" value="${k}" ${op === k ? 'checked' : ''}> <b>${k}</b> ${t}</label>`).join('')}</div></div>
+    <div class="field" id="c-avista"><label>Pagamento à vista em</label><div class="row"><label class="opt"><input type="radio" name="af" value="pix" ${c.a_forma !== 'cartao' ? 'checked' : ''}> Pix</label><label class="opt"><input type="radio" name="af" value="cartao" ${c.a_forma === 'cartao' ? 'checked' : ''}> Cartão de crédito à vista</label></div></div>
+    <div id="c-parc"><div class="field"><label>Forma de pagamento das parcelas</label><div class="row">${[['pix', 'Pix'], ['pixrec', 'Pix recorrente'], ['cartao', 'Cartão de crédito'], ['cartoes', 'Mais de um cartão']].map(([k, t]) => `<label class="opt"><input type="checkbox" name="fp" value="${k}" ${formas.includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div></div>
+      ${f('venc', 'Vencimentos das parcelas', v('vencimentos'), 'placeholder="Ex.: todo dia 10, de abril/2027 a setembro/2027"')}</div>
+    <div class="grid2"><div class="field"><label for="c-grupo">Grupo da prática</label><select class="select" id="c-grupo"><option value="">A definir</option>${GRUPOS_P.map(([k, t]) => `<option value="${k}" ${String(c.grupo) === k ? 'selected' : ''}>Grupo ${k}: ${t}</option>`).join('')}</select></div>
+      ${f('data', 'Data do contrato', esc(c.data || today()), 'type="date"')}</div>
+    <label class="opt"><input type="checkbox" id="c-img" ${c.imagem ? 'checked' : ''}> Autoriza o uso de imagem em materiais de divulgação (cláusula 8.2)</label>
+    <label class="opt"><input type="checkbox" id="c-enviar" checked> Enviar para assinatura eletrônica (Autentique)</label>
+  </div><div class="modal-foot"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" id="c-go">Gerar contrato</button></div></form>`, 'wide')
+  const sync = () => { const a = document.querySelector('input[name=op]:checked')?.value === 'A'; $('#c-avista').hidden = !a; $('#c-parc').hidden = a }
+  document.querySelectorAll('input[name=op]').forEach((r) => { r.onchange = sync }); sync()
+  $('#cf').onsubmit = async (e) => {
+    e.preventDefault()
+    const g = (id) => $('#c-' + id).value.trim()
+    const dados = { nome: g('nome'), cpf: g('cpf'), coren: g('coren'), email: g('email'), endereco: g('endereco'), bairro: g('bairro'), cep: g('cep'), cidade_uf: g('cidade_uf'), telefone: g('telefone'),
+      opcao: document.querySelector('input[name=op]:checked')?.value, a_forma: document.querySelector('input[name=af]:checked')?.value, formas: [...document.querySelectorAll('input[name=fp]:checked')].map((x) => x.value),
+      vencimentos: g('venc'), grupo: $('#c-grupo').value, data: g('data'), imagem: $('#c-img').checked }
+    const bt = $('#c-go'); bt.disabled = true; bt.textContent = 'Gerando… (leva alguns segundos)'
+    try {
+      const r = await chamarContrato({ action: 'gerar', lead_id: l.id, dados, enviar: $('#c-enviar').checked })
+      await loadLeads(); render(); openLead(l.id)
+      toast(r.enviado ? 'Contrato gerado e enviado por e-mail para assinatura' : r.erro_envio ? 'Contrato gerado, mas não foi enviado: ' + r.erro_envio : 'Contrato gerado', !!r.erro_envio)
+    } catch (err) { toast(err.message, true); bt.disabled = false; bt.textContent = 'Gerar contrato' }
+  }
+}
 function openLead(id) {
   const l = S.leads.find((x) => x.id === id); if (!l) return
   const p = pipe(l.pipe), due = isDue(l), d = msgDay(l), text = d ? fill(p.msgs[d - 1], l) : ''
@@ -348,6 +419,7 @@ function openLead(id) {
       ${l.stage === 'a-lost' ? `<div class="field"><label for="l-lr">Motivo da perda</label><select class="select" id="l-lr" data-act="lostr" data-id="${l.id}">${LOST_ATE.map((r) => `<option ${r === l.lost_reason ? 'selected' : ''}>${r}</option>`).join('')}</select></div>` : ''}`
     : `<div class="row"><button class="btn" data-act="to" data-st="resp" data-id="${l.id}">Respondeu</button><button class="btn" data-act="to" data-st="ag" data-id="${l.id}">Agendou consultoria</button><button class="btn" data-act="to" data-st="won" data-id="${l.id}">Matriculado</button></div>`}
     <div class="field"><label for="l-n">Observações</label><textarea class="textarea" id="l-n" style="min-height:80px" data-act="notes" data-id="${l.id}">${esc(l.notes)}</textarea></div>
+    ${contratoBox(l)}
   </div><div class="modal-foot"><button class="btn danger" data-act="del" data-id="${l.id}" style="margin-right:auto">Excluir</button><button class="btn" data-act="close">Fechar</button></div>`)
   const m = $('#l-m')
   if (m) { const draw = () => { const ps = parts(m.value); $('#l-wa').innerHTML = ps.map((x, i) => `<a class="btn wa" href="${esc(waHref(l, x))}" target="_blank" rel="noopener" data-act="sent-open">${ps.length > 1 ? `Abrir envio ${i + 1} de ${ps.length}` : 'Abrir no WhatsApp'}</a>`).join('') }; draw(); m.oninput = draw }
@@ -401,6 +473,10 @@ document.addEventListener('click', (e) => {
   if (a === 'untag') { e.stopPropagation(); markSent(l); render(); return toast(`Tag do Dia ${msgDay(l)} apagada`) }
   if (a === 'sent') { markSent(l); closeModal(); render(); return toast(`Dia ${msgDay(l)} marcado como enviado`) }
   if (a === 'to') { setStage(l, el.dataset.st); closeModal(); render(); return toast(`${first(l.name)}: ${stage(el.dataset.st).name}`) }
+  if (a === 'ctr-form') return openContrato(l)
+  if (a === 'ctr-status') { el.disabled = true; return acaoContrato(l, { action: 'status' }, 'Assinaturas atualizadas') }
+  if (a === 'ctr-assinado') return confirmBox(`Marcar o contrato de ${l.name} como assinado? O card vai para "Matriculado".`, () => acaoContrato(l, { action: 'assinado' }, 'Contrato marcado como assinado'))
+  if (a === 'ctr-desfazer') return acaoContrato(l, { action: 'assinado', desfazer: true }, 'Desfeito')
   if (a === 'del') return confirmBox(`Excluir ${l.name}?`, () => { S.leads = S.leads.filter((x) => x.id !== id); save(); render(); toast('Lead excluído') })
   if (a === 'logout') { sb.auth.signOut().then(() => location.reload()); return }
 })
