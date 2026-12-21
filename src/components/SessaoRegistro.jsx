@@ -159,11 +159,23 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
         <Field label="Formato"><select className="select" value={f.formato || ''} onChange={(e) => set('formato', e.target.value)}>{opts(FORMATOS, f.formato)}</select></Field>
       </div>
       <div className="grid2">
-        <Field label="Presença"><select className="select" value={f.presenca || ''} onChange={(e) => set('presenca', e.target.value)} required>{opts(PRESENCAS, f.presenca)}</select></Field>
-        <Field label="Resultado">
-          <select className="select" value={f.resultado || ''} onChange={(e) => set('resultado', e.target.value)} required={f.presenca === 'Show'}>{opts(RESULTADOS, f.resultado)}</select>
-          <span className="small muted" style={{ display: 'block', marginTop: 4 }}><b>Não vendido</b> = a reunião foi até o final e a pessoa não comprou. <b>Incompleto</b> = a reunião foi interrompida pelo lead, não chegando até o final. <b>Desqualificado</b> = a pessoa não tem o perfil para a mentoria.</span>
-        </Field>
+        <Field label="Presença"><select className="select" value={f.presenca || ''} onChange={(e) => {
+          const v = e.target.value
+          // no-show: o lead não apareceu, então não há resultado de reunião para registrar
+          setF((x) => (v === 'No-show' ? { ...x, presenca: v, resultado: '', garantia: '' } : { ...x, presenca: v }))
+          if (v === 'No-show') setDestino('')
+        }} required>{opts(PRESENCAS, f.presenca)}</select></Field>
+        {f.presenca === 'No-show' ? (
+          <Field label="Resultado">
+            <div className="input" style={{ opacity: 0.7 }}>No-show: sem resultado</div>
+            <span className="small muted" style={{ display: 'block', marginTop: 4 }}>O lead não apareceu, então não há resultado para registrar. O card vai para <b>Não compareceu</b>.</span>
+          </Field>
+        ) : (
+          <Field label="Resultado">
+            <select className="select" value={f.resultado || ''} onChange={(e) => set('resultado', e.target.value)} required={f.presenca === 'Show'}>{opts(RESULTADOS, f.resultado)}</select>
+            <span className="small muted" style={{ display: 'block', marginTop: 4 }}><b>Não vendido</b> = a reunião foi até o final e a pessoa não comprou. <b>Incompleto</b> = a reunião foi interrompida pelo lead, não chegando até o final. <b>Desqualificado</b> = a pessoa não tem o perfil para a mentoria.</span>
+          </Field>
+        )}
       </div>
       {f.resultado === 'Vendido' && (
         <Field label="Garantia">
