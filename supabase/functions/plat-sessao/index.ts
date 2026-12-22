@@ -127,10 +127,12 @@ Deno.serve(async (req) => {
     : undefined
   let movido: string | null = null
   let funilEsis = false
-  // Vendeu só o eSIS num card de outro funil (ex.: Mentoria): o card sai do funil e vai para eSIS → Comprou eSIS,
+  // Vendeu só o eSIS num card de outro funil (ex.: Mentoria): o card sai do funil e vai para eSIS → Aguardando pagamento,
   // com o valor da venda (22/12/2026). Cancelado nos 7 dias segue a regra normal.
   if (registro.produto === 'eSIS' && registro.resultado === 'Vendido' && registro.garantia !== 'Cancelou nos 7 dias' && deal.pipeline_id !== PIPE_ESIS) {
-    const { data: comprou } = await admin.from('stages').select('id, name').eq('pipeline_id', PIPE_ESIS).eq('kind', 'won').order('position').limit(1).maybeSingle()
+    // entra em "Aguardando pagamento": só vira venda (Comprou eSIS) quando o pagamento entrar (pedido do Murilo, 22/12/2026)
+    const { data: etapasEsis } = await admin.from('stages').select('id, name, kind, position').eq('pipeline_id', PIPE_ESIS).order('position')
+    const comprou = (etapasEsis ?? []).find((s: any) => s.name === 'Aguardando pagamento') ?? (etapasEsis ?? []).find((s: any) => s.kind === 'won')
     if (comprou) {
       patch.pipeline_id = PIPE_ESIS; patch.stage_id = comprou.id; movido = 'eSIS → ' + comprou.name; funilEsis = true
       const v = valorTexto ? valorNumero(valorTexto) : null

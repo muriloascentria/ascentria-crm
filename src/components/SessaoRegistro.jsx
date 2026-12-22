@@ -80,7 +80,7 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
     return colunas.find((s) => s.name === nome)?.id || ''
   }
   const destinoEfetivo = destino || sugerida()
-  // vendeu só o eSIS num card de outro funil: o card sai do funil e vai para o eSIS → Comprou eSIS (22/12/2026)
+  // vendeu só o eSIS num card de outro funil: o card sai do funil e vai para o eSIS → Aguardando pagamento (22/12/2026)
   const vaiProEsis = f.produto === 'eSIS' && f.resultado === 'Vendido' && f.garantia !== 'Cancelou nos 7 dias' && deal.pipeline_id !== PIPE_ESIS
   // a coluna escolhida também acerta o Resultado/Presença, para o Essência Plat receber o mesmo dado
   const escolherColuna = (id) => {
@@ -224,7 +224,7 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
       )}
       {vaiProEsis ? (
       <div className="mover-card">
-        <div className="small"><b>Venda do eSIS:</b> ao salvar, o card sai deste funil e vai para <b>eSIS → Comprou eSIS</b>, com o valor informado acima. A sessão fica registrada como eSIS no Essência Plat e não entra nos números da Mentoria.</div>
+        <div className="small"><b>Venda do eSIS:</b> ao salvar, o card sai deste funil e vai para <b>eSIS → Aguardando pagamento</b>, com o valor informado acima. Quando o pagamento entrar, mova o card para <b>Comprou eSIS</b>: só aí a venda conta nos indicadores. A sessão fica registrada como eSIS no Essência Plat e não entra nos números da Mentoria.</div>
       </div>
       ) : (
       <div className="mover-card">
