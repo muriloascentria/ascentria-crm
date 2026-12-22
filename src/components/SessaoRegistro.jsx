@@ -81,7 +81,7 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
   }
   const destinoEfetivo = destino || sugerida()
   // vendeu só o eSIS num card de outro funil: o card sai do funil e vai para o eSIS → Aguardando pagamento (22/12/2026)
-  const vaiProEsis = f.produto === 'eSIS' && f.resultado === 'Vendido' && f.garantia !== 'Cancelou nos 7 dias' && deal.pipeline_id !== PIPE_ESIS
+  const vaiProEsis = f.produto === 'eSIS' && f.resultado === 'Vendido' && f.garantia !== 'Cancelou nos 7 dias' && (deal.pipeline_id !== PIPE_ESIS || colunas.find((s) => s.id === colunaAtual)?.kind !== 'won')
   // a coluna escolhida também acerta o Resultado/Presença, para o Essência Plat receber o mesmo dado
   const escolherColuna = (id) => {
     setDestino(id)
@@ -121,7 +121,7 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
     toast(`Sessão salva no card e no Essência Plat (nº ${data.numero})` + (data.movido ? ` · card movido para ${data.movido}` : ''))
     let colunaFinal = data.movido ? stages.find((s) => s.pipeline_id === deal.pipeline_id && s.name === data.movido)?.id : colunaAtual
     // a consultora escolheu a coluna: vale a escolha dela (menos quando o card foi para o funil do eSIS)
-    if (!data.funil_esis && destinoEfetivo && destinoEfetivo !== colunaFinal) {
+    if (!data.funil_esis && !vaiProEsis && destinoEfetivo && destinoEfetivo !== colunaFinal) {
       const { error: e2 } = await supabase.from('deals').update({ stage_id: destinoEfetivo }).eq('id', deal.id)
       if (e2) toast(e2.message, 'err')
       else { colunaFinal = destinoEfetivo; toast(`Card movido para ${colunas.find((s) => s.id === destinoEfetivo)?.name}`) }
@@ -224,7 +224,7 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
       )}
       {vaiProEsis ? (
       <div className="mover-card">
-        <div className="small"><b>Venda do eSIS:</b> ao salvar, o card sai deste funil e vai para <b>eSIS → Aguardando pagamento</b>, com o valor informado acima. Quando o pagamento entrar, mova o card para <b>Comprou eSIS</b>: só aí a venda conta nos indicadores. A sessão fica registrada como eSIS no Essência Plat e não entra nos números da Mentoria.</div>
+        <div className="small"><b>Venda do eSIS:</b> ao salvar, o card vai para <b>eSIS → Aguardando pagamento</b>, com o valor informado acima. Quando o pagamento entrar, mova o card para <b>Comprou eSIS</b>: só aí a venda conta nos indicadores. A sessão fica registrada como eSIS no Essência Plat e não entra nos números da Mentoria.</div>
       </div>
       ) : (
       <div className="mover-card">

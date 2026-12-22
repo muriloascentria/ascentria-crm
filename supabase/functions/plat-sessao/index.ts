@@ -129,16 +129,18 @@ Deno.serve(async (req) => {
   let funilEsis = false
   // Vendeu só o eSIS num card de outro funil (ex.: Mentoria): o card sai do funil e vai para eSIS → Aguardando pagamento,
   // com o valor da venda (22/12/2026). Cancelado nos 7 dias segue a regra normal.
-  if (registro.produto === 'eSIS' && registro.resultado === 'Vendido' && registro.garantia !== 'Cancelou nos 7 dias' && deal.pipeline_id !== PIPE_ESIS) {
+  // Vale também para card que já está no funil do eSIS; card que já está em "Comprou eSIS" (pago) fica onde está.
+  const jaPago = deal.pipeline_id === PIPE_ESIS && (etapas ?? []).find((s: any) => s.id === deal.stage_id)?.kind === 'won'
+  if (registro.produto === 'eSIS' && registro.resultado === 'Vendido' && registro.garantia !== 'Cancelou nos 7 dias' && !jaPago) {
     // entra em "Aguardando pagamento": só vira venda (Comprou eSIS) quando o pagamento entrar (pedido do Murilo, 22/12/2026)
     const { data: etapasEsis } = await admin.from('stages').select('id, name, kind, position').eq('pipeline_id', PIPE_ESIS).order('position')
     const comprou = (etapasEsis ?? []).find((s: any) => s.name === 'Aguardando pagamento') ?? (etapasEsis ?? []).find((s: any) => s.kind === 'won')
-    if (comprou) {
-      patch.pipeline_id = PIPE_ESIS; patch.stage_id = comprou.id; movido = 'eSIS → ' + comprou.name; funilEsis = true
+    if (comprou && comprou.id !== deal.stage_id) {
+      patch.pipeline_id = PIPE_ESIS; patch.stage_id = comprou.id; movido = 'eSIS → ' + comprou.name; funilEsis = deal.pipeline_id !== PIPE_ESIS
       const v = valorTexto ? valorNumero(valorTexto) : null
       if (v != null) patch.value = v
     }
-  } else if (destino && destino.id !== deal.stage_id) { patch.stage_id = destino.id; movido = destino.name }
+  } else if (!(registro.produto === 'eSIS' && registro.resultado === 'Vendido' && jaPago) && destino && destino.id !== deal.stage_id) { patch.stage_id = destino.id; movido = destino.name }
 
   const { error: dErr } = await userClient.from('deals').update(patch).eq('id', deal.id)
   if (dErr) return json({ ok: false, error: 'Salvou no Essência Plat (nº ' + numero + '), mas não no card: ' + dErr.message })
