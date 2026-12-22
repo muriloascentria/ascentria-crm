@@ -136,7 +136,8 @@ h1,h2,h3{margin:0;font-family:var(--head);font-weight:700;color:var(--text)}h1{f
 /* Janelas */
 .overlay{position:fixed;inset:0;background:rgba(14,35,52,.5);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal{background:var(--surface);border-radius:14px;width:100%;max-width:560px;max-height:92vh;overflow:auto;box-shadow:var(--shadow)}
-.modal.wide{max-width:860px}
+.modal.wide{max-width:860px}.modal.xl{max-width:1040px}
+.edit-frame{width:100%;height:62vh;border:1px solid var(--border);border-radius:8px;background:#fff;margin-top:10px}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 20px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);z-index:1}
 .modal-body{padding:20px;display:flex;flex-direction:column;gap:14px}
 .modal-foot{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:14px 20px;border-top:1px solid var(--border);position:sticky;bottom:0;background:var(--surface)}
@@ -170,7 +171,7 @@ h1,h2,h3{margin:0;font-family:var(--head);font-weight:700;color:var(--text)}h1{f
   .tabbar svg{width:20px;height:20px}
   .main{padding:14px 12px calc(86px + env(safe-area-inset-bottom))}
   .overlay{padding:0;align-items:stretch}
-  .modal,.modal.wide{max-width:none;max-height:none;height:100dvh;border-radius:0}
+  .modal,.modal.wide,.modal.xl{max-width:none;max-height:none;height:100dvh;border-radius:0}
   .toasts{left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom))}
   .col-chips{display:flex;gap:6px;overflow-x:auto;margin:0 -12px 10px;padding:2px 12px 6px}
   .col-chip{flex-shrink:0;border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:8px 13px;font-size:13px;font-weight:700;white-space:nowrap;display:inline-flex;gap:6px;align-items:center;min-height:40px}
@@ -351,6 +352,8 @@ function contratoBox(l) {
   return `<div class="ctr"><div class="row" style="justify-content:space-between"><b>Contrato</b>${st ? `<span class="chip" style="--c:${st === 'assinado' ? '#4f9a3a' : st === 'recusado' ? '#b5523b' : '#a5be1e'}">${CST[st]?.[0] || st}</span>` : ''}</div>
     ${!st ? '<p class="small muted" style="margin:6px 0 10px">Nenhum contrato gerado para este lead.</p>' : `<p class="small muted" style="margin:6px 0 8px">Gerado em ${fmtDT(l.contrato_gerado_em)}${l.contrato_assinado_em ? ` · assinado em ${fmtDT(l.contrato_assinado_em)}` : ''}</p>${sigs ? `<ul class="sigs">${sigs}</ul>` : ''}`}
     <div class="row">${st !== 'assinado' ? `<button class="btn ${st ? '' : 'primary'} sm" data-act="ctr-form" data-id="${l.id}">${st ? 'Gerar de novo' : 'Gerar contrato'}</button>` : ''}
+      ${l.contrato_doc_id && st === 'gerado' ? `<button class="btn primary sm" data-act="ctr-enviar" data-id="${l.id}">Enviar para assinatura</button>` : ''}
+      ${l.contrato_doc_id && st !== 'assinado' ? `<button class="btn sm" data-act="ctr-editar" data-id="${l.id}">Editar texto</button>` : ''}
       ${l.contrato_doc_id ? `<button class="btn sm" data-act="ctr-ver" data-id="${l.id}">Ver contrato</button>` : ''}
       ${l.contrato_pdf_url ? `<a class="btn sm" href="${esc(l.contrato_pdf_url)}" target="_blank" rel="noopener">PDF assinado</a>` : ''}
       ${l.contrato_autentique_id && st !== 'assinado' ? `<button class="btn sm" data-act="ctr-status" data-id="${l.id}">Verificar assinaturas</button>` : ''}
@@ -398,8 +401,9 @@ function openContrato(l) {
     <div class="grid2"><div class="field"><label for="c-grupo">Grupo da prática</label><select class="select" id="c-grupo"><option value="">A definir</option>${GRUPOS_P.map(([k, t]) => `<option value="${k}" ${String(c.grupo) === k ? 'selected' : ''}>Grupo ${k}: ${t}</option>`).join('')}</select></div>
       ${f('data', 'Data do contrato', esc(c.data || today()), 'type="date"')}</div>
     <label class="opt"><input type="checkbox" id="c-img" ${c.imagem ? 'checked' : ''}> Autoriza o uso de imagem em materiais de divulgação (cláusula 8.2)</label>
-    <label class="opt"><input type="checkbox" id="c-enviar" checked> Enviar para assinatura eletrônica (Autentique)</label>
-  </div><div class="modal-foot"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" id="c-go">Gerar contrato</button></div></form>`, 'wide')
+    <label class="opt"><input type="checkbox" id="c-enviar"> Enviar direto para assinatura, sem revisar o texto</label>
+  </div><div class="modal-foot"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" id="c-go">Gerar e revisar</button></div></form>`, 'wide')
+  $('#c-enviar').onchange = (e) => { $('#c-go').textContent = e.target.checked ? 'Gerar e enviar' : 'Gerar e revisar' }
   const nm = (t) => { const n = Number(String(t || '').replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0 }
   const brl = (n) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
   const sync = () => {
@@ -419,10 +423,44 @@ function openContrato(l) {
     const bt = $('#c-go'); bt.disabled = true; bt.textContent = 'Gerando… (leva alguns segundos)'
     try {
       const r = await chamarContrato({ action: 'gerar', lead_id: l.id, dados, enviar: $('#c-enviar').checked })
-      await loadLeads(); render(); openLead(l.id)
-      toast(r.enviado ? 'Contrato gerado e enviado por e-mail para assinatura' : r.erro_envio ? 'Contrato gerado, mas não foi enviado: ' + r.erro_envio : 'Contrato gerado', !!r.erro_envio)
-    } catch (err) { toast(err.message, true); bt.disabled = false; bt.textContent = 'Gerar contrato' }
+      await loadLeads(); render()
+      const nl = S.leads.find((x) => x.id === l.id) || l
+      if (!r.enviado && !r.erro_envio) { openEditor(nl); return toast('Contrato gerado. Revise o texto e envie para assinatura.') }
+      openLead(l.id)
+      toast(r.enviado ? 'Contrato gerado e enviado por e-mail para assinatura' : 'Contrato gerado, mas não foi enviado: ' + r.erro_envio, !!r.erro_envio)
+    } catch (err) { toast(err.message, true); bt.disabled = false; bt.textContent = 'Gerar e revisar' }
   }
+}
+/* editor do contrato: a Amanda clica no texto e edita qualquer parte antes de enviar */
+function openEditor(l) {
+  const jaEnviado = l.contrato_status === 'enviado' || l.contrato_status === 'recusado'
+  modal(`${head('Revisar e editar o contrato: ' + esc(l.name))}<div class="modal-body">
+    <p class="small muted" style="margin:0">Clique em qualquer parte do texto para editar, como num documento: valores, condições, datas ou uma cláusula nova para um acordo diferente. ${jaEnviado ? '<b>Este contrato já foi enviado: ao salvar, o envio anterior é cancelado e será preciso enviar de novo.</b>' : ''}</p>
+    <iframe id="ed-f" class="edit-frame" title="Texto do contrato"></iframe>
+  </div><div class="modal-foot"><button class="btn" id="ed-x">Cancelar</button><button class="btn" id="ed-s" disabled>Salvar</button><button class="btn primary" id="ed-e" disabled>Salvar e enviar para assinatura</button></div>`, 'xl')
+  const fr = $('#ed-f')
+  $('#ed-x').onclick = () => openLead(l.id)
+  sb.storage.from('contratos').download(l.contrato_doc_id).then(async ({ data, error }) => {
+    if (error || !data) { toast('Não consegui abrir o contrato.', true); return openLead(l.id) }
+    fr.onload = () => {
+      const d = fr.contentDocument; d.designMode = 'on'
+      const st = d.createElement('style'); st.id = 'ed-css'; st.textContent = 'body{padding:24px 32px!important;cursor:text} p:hover,td:hover,th:hover{background:#fffbe6}'; d.head.appendChild(st)
+      $('#ed-s').disabled = false; $('#ed-e').disabled = false
+    }
+    fr.srcdoc = await data.text()
+  })
+  const salvar = async (enviar) => {
+    const d = fr.contentDocument; d.getElementById('ed-css')?.remove()
+    const html = '<!DOCTYPE html>' + d.documentElement.outerHTML
+    $('#ed-s').disabled = $('#ed-e').disabled = true; (enviar ? $('#ed-e') : $('#ed-s')).textContent = 'Salvando…'
+    try {
+      const r = await chamarContrato({ action: 'salvar', lead_id: l.id, html, enviar })
+      await loadLeads(); render(); openLead(l.id)
+      toast(r.enviado ? 'Contrato salvo e enviado por e-mail para assinatura' : r.erro_envio ? 'Salvo, mas não foi enviado: ' + r.erro_envio : 'Alterações salvas', !!r.erro_envio)
+    } catch (e) { toast(e.message, true); openEditor(l) }
+  }
+  $('#ed-s').onclick = () => salvar(false)
+  $('#ed-e').onclick = () => salvar(true)
 }
 function openLead(id) {
   const l = S.leads.find((x) => x.id === id); if (!l) return
@@ -503,6 +541,8 @@ document.addEventListener('click', (e) => {
     })
     return
   }
+  if (a === 'ctr-editar') return openEditor(l)
+  if (a === 'ctr-enviar') return confirmBox(`Enviar o contrato de ${l.name} para assinatura? A Autentique manda o e-mail para ${l.contrato?.email || 'o(a) aluno(a)'} e para a clínica.`, () => acaoContrato(l, { action: 'enviar' }, 'Contrato enviado por e-mail para assinatura'))
   if (a === 'ctr-status') { el.disabled = true; return acaoContrato(l, { action: 'status' }, 'Assinaturas atualizadas') }
   if (a === 'ctr-assinado') return confirmBox(`Marcar o contrato de ${l.name} como assinado? O card vai para "Matriculado".`, () => acaoContrato(l, { action: 'assinado' }, 'Contrato marcado como assinado'))
   if (a === 'ctr-desfazer') return acaoContrato(l, { action: 'assinado', desfazer: true }, 'Desfeito')
