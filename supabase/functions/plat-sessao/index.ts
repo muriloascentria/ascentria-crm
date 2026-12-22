@@ -16,6 +16,7 @@ import { cors, json } from '../_shared/wa.ts'
 import { linksReuniao, platClient } from '../_shared/plat.ts'
 
 const SEM_OBJECAO = 'Não foram registradas objeções.'
+const PIPE_ESIS = 'a465af9b-4756-47d0-9de5-8990ebe32f50' // funil do eSIS
 // "Cancelou nos 7 dias" tira a venda e a conversão da consultora; "Cancelou o contrato" (depois da garantia) não.
 const GARANTIAS = ['Permaneceu', 'Cancelou nos 7 dias', 'Cancelou o contrato']
 const SEM_OBSERVACAO = 'Não foram registradas observações.'
@@ -125,7 +126,17 @@ Deno.serve(async (req) => {
     : registro.resultado === 'Desqualificado' ? porNome('Desqualificado')
     : undefined
   let movido: string | null = null
-  if (destino && destino.id !== deal.stage_id) { patch.stage_id = destino.id; movido = destino.name }
+  let funilEsis = false
+  // Vendeu só o eSIS num card de outro funil (ex.: Mentoria): o card sai do funil e vai para eSIS → Comprou eSIS,
+  // com o valor da venda (22/12/2026). Cancelado nos 7 dias segue a regra normal.
+  if (registro.produto === 'eSIS' && registro.resultado === 'Vendido' && registro.garantia !== 'Cancelou nos 7 dias' && deal.pipeline_id !== PIPE_ESIS) {
+    const { data: comprou } = await admin.from('stages').select('id, name').eq('pipeline_id', PIPE_ESIS).eq('kind', 'won').order('position').limit(1).maybeSingle()
+    if (comprou) {
+      patch.pipeline_id = PIPE_ESIS; patch.stage_id = comprou.id; movido = 'eSIS → ' + comprou.name; funilEsis = true
+      const v = valorTexto ? valorNumero(valorTexto) : null
+      if (v != null) patch.value = v
+    }
+  } else if (destino && destino.id !== deal.stage_id) { patch.stage_id = destino.id; movido = destino.name }
 
   const { error: dErr } = await userClient.from('deals').update(patch).eq('id', deal.id)
   if (dErr) return json({ ok: false, error: 'Salvou no Essência Plat (nº ' + numero + '), mas não no card: ' + dErr.message })
@@ -136,5 +147,5 @@ Deno.serve(async (req) => {
     deal_id: deal.id, done: true, done_at: agora, created_by: user.id, assigned_to: user.id,
   })
 
-  return json({ ok: true, numero, plat_id: platId, movido, salvo_em: agora })
+  return json({ ok: true, numero, plat_id: platId, movido, funil_esis: funilEsis, salvo_em: agora })
 })

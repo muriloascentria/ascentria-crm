@@ -80,6 +80,8 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
     return colunas.find((s) => s.name === nome)?.id || ''
   }
   const destinoEfetivo = destino || sugerida()
+  // vendeu só o eSIS num card de outro funil: o card sai do funil e vai para o eSIS → Comprou eSIS (22/12/2026)
+  const vaiProEsis = f.produto === 'eSIS' && f.resultado === 'Vendido' && f.garantia !== 'Cancelou nos 7 dias' && deal.pipeline_id !== PIPE_ESIS
   // a coluna escolhida também acerta o Resultado/Presença, para o Essência Plat receber o mesmo dado
   const escolherColuna = (id) => {
     setDestino(id)
@@ -118,8 +120,8 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
     setInfo({ em: data.salvo_em, por: profile.id, plat: data.plat_id })
     toast(`Sessão salva no card e no Essência Plat (nº ${data.numero})` + (data.movido ? ` · card movido para ${data.movido}` : ''))
     let colunaFinal = data.movido ? stages.find((s) => s.pipeline_id === deal.pipeline_id && s.name === data.movido)?.id : colunaAtual
-    // a consultora escolheu a coluna: vale a escolha dela
-    if (destinoEfetivo && destinoEfetivo !== colunaFinal) {
+    // a consultora escolheu a coluna: vale a escolha dela (menos quando o card foi para o funil do eSIS)
+    if (!data.funil_esis && destinoEfetivo && destinoEfetivo !== colunaFinal) {
       const { error: e2 } = await supabase.from('deals').update({ stage_id: destinoEfetivo }).eq('id', deal.id)
       if (e2) toast(e2.message, 'err')
       else { colunaFinal = destinoEfetivo; toast(`Card movido para ${colunas.find((s) => s.id === destinoEfetivo)?.name}`) }
@@ -220,6 +222,11 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
           <div className="small muted" style={{ marginTop: 6 }}>Ao salvar, os links de todas as partes vão junto para a mesma sessão no Registro de Sessões 1:1 do Essência Plat.</div>
         </div>
       )}
+      {vaiProEsis ? (
+      <div className="mover-card">
+        <div className="small"><b>Venda do eSIS:</b> ao salvar, o card sai deste funil e vai para <b>eSIS → Comprou eSIS</b>, com o valor informado acima. A sessão fica registrada como eSIS no Essência Plat e não entra nos números da Mentoria.</div>
+      </div>
+      ) : (
       <div className="mover-card">
         <Field label="Depois de salvar, colocar o card em">
           <select className="select" value={destinoEfetivo} onChange={(e) => escolherColuna(e.target.value)} required>
@@ -227,8 +234,9 @@ export default function SessaoRegistro({ deal, contato, onSaved, onStageChanged,
             {colunas.map((s) => <option key={s.id} value={s.id}>{s.name}{s.name === 'Perdido apresentado' ? ' (foi até o final e não comprou)' : ''}{s.id === colunaAtual ? ' (onde está agora)' : ''}</option>)}
           </select>
         </Field>
-        <div className="small muted">A coluna é sugerida pelo resultado (Vendido → Fechou mentoria · Vendido e cancelou nos 7 dias → Comprou e cancelou · Não vendido (foi até o final e não comprou) → Perdido apresentado · Desqualificado → Desqualificado · No-show → Não compareceu), mas você pode escolher outra. Ao escolher <b>Desqualificado</b>, <b>Fechou mentoria</b>, <b>Perdido apresentado</b> ou <b>Não compareceu</b>, o Resultado acima muda junto e vai assim para o Essência Plat.</div>
+        <div className="small muted">A coluna é sugerida pelo resultado (Vendido → Fechou mentoria · Vendido e cancelou nos 7 dias → Comprou e cancelou · Não vendido (foi até o final e não comprou) → Perdido apresentado · Desqualificado → Desqualificado · No-show → Não compareceu), mas você pode escolher outra. Ao escolher <b>Desqualificado</b>, <b>Fechou mentoria</b>, <b>Perdido apresentado</b> ou <b>Não compareceu</b>, o Resultado acima muda junto e vai assim para o Essência Plat. Se o produto vendido for o <b>eSIS</b>, o card vai sozinho para o funil do eSIS.</div>
       </div>
+      )}
       {erro && <div className="small late">{erro}</div>}
       <div><button className="btn primary" disabled={busy}>{busy ? 'Salvando…' : info.em ? 'Atualizar registro' : 'Salvar registro'}</button></div>
     </form>
