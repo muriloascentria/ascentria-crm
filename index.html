@@ -151,6 +151,7 @@ h1,h2,h3{margin:0;font-family:var(--head);font-weight:700;color:var(--text)}h1{f
 
 .ctr{border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:var(--surface-2)}
 .sigs{margin:0 0 10px;padding-left:4px;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.esp{border:1px dashed var(--border);border-radius:10px;padding:10px 12px;margin:-4px 0 12px}
 .opts{display:flex;flex-direction:column;gap:6px}
 .opt{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;min-height:32px}
 .opt input{width:18px;height:18px;accent-color:var(--primary)}
@@ -375,7 +376,7 @@ async function acaoContrato(l, body, okMsg) {
   try { const r = await chamarContrato({ lead_id: l.id, ...body }); await loadLeads(); render(); openLead(l.id); toast(okMsg); return r } catch (e) { toast(e.message, true) }
 }
 const GRUPOS_P = [['1', '20 a 24 de setembro'], ['2', '04 a 08 de outubro'], ['3', '18 a 22 de outubro'], ['4', '08 a 12 de novembro'], ['5', '22 a 26 de novembro'], ['6', '29 de novembro a 03 de dezembro']]
-const OPCOES = [['A', 'À vista com desconto: R$ 10.970,00'], ['B', 'Entrada R$ 2.000,00 (Pix) + 6 × R$ 1.659,00'], ['C', 'Entrada R$ 2.000,00 (Pix) + 12 × R$ 829,50'], ['D', 'Sem entrada: 12 parcelas (total R$ 12.432,16)']]
+const OPCOES = [['A', 'À vista com desconto: R$ 10.970,00'], ['B', 'Entrada R$ 2.000,00 (Pix) + 6 × R$ 1.659,00'], ['C', 'Entrada R$ 2.000,00 (Pix) + 12 × R$ 829,50'], ['D', 'Sem entrada: 12 parcelas (total R$ 12.432,16)'], ['E', 'Condição especial: eu digito os valores']]
 function openContrato(l) {
   const c = l.contrato || {}, v = (k, d = '') => esc(c[k] ?? d), op = c.opcao || 'A', formas = c.formas || []
   const f = (id, lab, val, extra = '') => `<div class="field"><label for="c-${id}">${lab}</label><input class="input" id="c-${id}" value="${val}" ${extra}></div>`
@@ -387,6 +388,10 @@ function openContrato(l) {
     <div class="grid3">${f('bairro', 'Bairro', v('bairro'))}${f('cep', 'CEP', v('cep'))}${f('cidade_uf', 'Cidade/UF', v('cidade_uf'))}</div>
     ${f('telefone', 'Telefone/WhatsApp', v('telefone', l.phone))}
     <div class="field"><label>Condição de pagamento *</label><div class="opts">${OPCOES.map(([k, t]) => `<label class="opt"><input type="radio" name="op" value="${k}" ${op === k ? 'checked' : ''}> <b>${k}</b> ${t}</label>`).join('')}</div></div>
+    <div id="c-esp" class="esp"><p class="small muted" style="margin:0 0 8px">Para pagamento à vista com outro valor, preencha só a entrada e deixe as parcelas em 0.</p>
+      <div class="grid2">${f('e-ent', 'Entrada / valor à vista (R$)', v('e_entrada'), 'inputmode="decimal" placeholder="Ex.: 3.000,00"')}<div class="field"><label>Entrada paga em</label><div class="row"><label class="opt"><input type="radio" name="ef" value="pix" ${c.e_entrada_forma !== 'cartao' ? 'checked' : ''}> Pix</label><label class="opt"><input type="radio" name="ef" value="cartao" ${c.e_entrada_forma === 'cartao' ? 'checked' : ''}> Cartão</label></div></div></div>
+      <div class="grid2">${f('e-np', 'Número de parcelas', v('e_parcelas', '0'), 'type="number" min="0" max="36" step="1"')}${f('e-vp', 'Valor de cada parcela (R$)', v('e_valor_parcela'), 'inputmode="decimal" placeholder="Ex.: 895,40"')}</div>
+      <p class="small" id="c-etot" style="margin:2px 0 0"></p></div>
     <div class="field" id="c-avista"><label>Pagamento à vista em</label><div class="row"><label class="opt"><input type="radio" name="af" value="pix" ${c.a_forma !== 'cartao' ? 'checked' : ''}> Pix</label><label class="opt"><input type="radio" name="af" value="cartao" ${c.a_forma === 'cartao' ? 'checked' : ''}> Cartão de crédito à vista</label></div></div>
     <div id="c-parc"><div class="field"><label>Forma de pagamento das parcelas</label><div class="row">${[['pix', 'Pix'], ['pixrec', 'Pix recorrente'], ['cartao', 'Cartão de crédito'], ['cartoes', 'Mais de um cartão']].map(([k, t]) => `<label class="opt"><input type="checkbox" name="fp" value="${k}" ${formas.includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div></div>
       ${f('venc', 'Vencimentos das parcelas', v('vencimentos'), 'placeholder="Ex.: todo dia 10, de abril/2027 a setembro/2027"')}</div>
@@ -395,14 +400,22 @@ function openContrato(l) {
     <label class="opt"><input type="checkbox" id="c-img" ${c.imagem ? 'checked' : ''}> Autoriza o uso de imagem em materiais de divulgação (cláusula 8.2)</label>
     <label class="opt"><input type="checkbox" id="c-enviar" checked> Enviar para assinatura eletrônica (Autentique)</label>
   </div><div class="modal-foot"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" id="c-go">Gerar contrato</button></div></form>`, 'wide')
-  const sync = () => { const a = document.querySelector('input[name=op]:checked')?.value === 'A'; $('#c-avista').hidden = !a; $('#c-parc').hidden = a }
+  const nm = (t) => { const n = Number(String(t || '').replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0 }
+  const brl = (n) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  const sync = () => {
+    const o = document.querySelector('input[name=op]:checked')?.value, a = o === 'A', e = o === 'E'
+    const ent = nm($('#c-e-ent').value), np = Math.max(0, Math.floor(nm($('#c-e-np').value))), vp = nm($('#c-e-vp').value)
+    $('#c-avista').hidden = !a; $('#c-esp').hidden = !e; $('#c-parc').hidden = a || (e && np === 0)
+    $('#c-etot').innerHTML = ent + np * vp > 0 ? `<b>Total: ${brl(ent + np * vp)}</b>${np ? ` (${ent ? 'entrada de ' + brl(ent) + ' + ' : ''}${np} x ${brl(vp)})` : ' à vista'}` : ''
+  }
+  ;['#c-e-ent', '#c-e-np', '#c-e-vp'].forEach((q) => { $(q).oninput = sync })
   document.querySelectorAll('input[name=op]').forEach((r) => { r.onchange = sync }); sync()
   $('#cf').onsubmit = async (e) => {
     e.preventDefault()
     const g = (id) => $('#c-' + id).value.trim()
     const dados = { nome: g('nome'), cpf: g('cpf'), coren: g('coren'), email: g('email'), endereco: g('endereco'), bairro: g('bairro'), cep: g('cep'), cidade_uf: g('cidade_uf'), telefone: g('telefone'),
       opcao: document.querySelector('input[name=op]:checked')?.value, a_forma: document.querySelector('input[name=af]:checked')?.value, formas: [...document.querySelectorAll('input[name=fp]:checked')].map((x) => x.value),
-      vencimentos: g('venc'), grupo: $('#c-grupo').value, data: g('data'), imagem: $('#c-img').checked }
+      vencimentos: g('venc'), e_entrada: g('e-ent'), e_entrada_forma: document.querySelector('input[name=ef]:checked')?.value, e_parcelas: g('e-np'), e_valor_parcela: g('e-vp'), grupo: $('#c-grupo').value, data: g('data'), imagem: $('#c-img').checked }
     const bt = $('#c-go'); bt.disabled = true; bt.textContent = 'Gerando… (leva alguns segundos)'
     try {
       const r = await chamarContrato({ action: 'gerar', lead_id: l.id, dados, enviar: $('#c-enviar').checked })
