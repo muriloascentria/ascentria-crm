@@ -399,7 +399,50 @@ async function gerarDocumento(sa: SA, dono: string, modeloId: string, pastaId: s
   const up = await fetch(`https://docs.googleapis.com/v1/documents/${c.id}:batchUpdate`, { method: 'POST', headers: h, body: JSON.stringify({ requests: req }) })
   const u: any = await up.json().catch(() => ({}))
   if (!up.ok) throw new Error('Docs: ' + (u?.error?.message || up.status))
+  // figura da ponte (Murilo, 23/12/2026): depois da síntese, CAUSA RAIZ ──▶ O QUE VOCÊ QUER VIVER e uma frase.
+  // Se o Google recusar, o relatório vale do mesmo jeito (sem a figura).
+  const sint = spans.find((x) => x[0] === 'P')
+  if (sint && sw.causa_raiz && sw.deseja_viver && sw.frase_ponte) {
+    const fig = await fetch(`https://docs.googleapis.com/v1/documents/${c.id}:batchUpdate`, { method: 'POST', headers: h, body: JSON.stringify({ requests: figuraPonte(sint[2] - 1, sint[1], sw) }) })
+    if (!fig.ok) console.error('relatório: figura da ponte', await fig.text().catch(() => fig.status))
+  }
   // a equipe (domínio ascentria.com.br) consegue abrir e baixar o PDF
   await fetch(`https://www.googleapis.com/drive/v3/files/${c.id}/permissions?supportsAllDrives=true&sendNotificationEmail=false`, { method: 'POST', headers: h, body: JSON.stringify({ type: 'domain', domain: 'ascentria.com.br', role: 'reader' }) }).catch(() => null)
   return { id: c.id as string, link: `https://docs.google.com/document/d/${c.id}/edit` }
+}
+
+/** Figura da ponte: tabela 1x3 (causa raiz em vermelho → seta → o que o lead quer viver em verde) e, embaixo, a frase.
+ *  at = fim do parágrafo da síntese (endIndex - 1); sIni = início da síntese (para dar espaço abaixo dela). */
+function figuraPonte(at: number, sIni: number, sw: any): any[] {
+  const VERM = { red: 0.75, green: 0.22, blue: 0.17 }, ESC = { red: 0.13, green: 0.13, blue: 0.13 }
+  const limpa = (t: unknown) => String(t || '').replace(/\s+/g, ' ').trim()
+  const t0 = 'CAUSA RAIZ', t2 = 'O QUE VOCÊ QUER VIVER', seta = '━━━━━▶'
+  const c0 = `${t0}\n${limpa(sw.causa_raiz).replace(/\.$/, '')}`
+  const c2 = `${t2}\n${limpa(sw.deseja_viver).replace(/\.$/, '')}`
+  const frase = limpa(sw.frase_ponte).replace(/([^.!?])$/, '$1.')
+  const L0 = u16(c0), L1 = u16(seta), L2 = u16(c2)
+  const p0 = at + 4, p1 = p0 + L0 + 2, p2 = p1 + L1 + 2, pf = p2 + L2 + 2, tab = at + 1
+  const borda = (cor: any, w: number) => ({ color: { color: { rgbColor: cor } }, width: { magnitude: w, unit: 'PT' }, dashStyle: 'SOLID' })
+  const pad = { magnitude: 8, unit: 'PT' }
+  const celula = (col: number, cor: any, w: number) => ({ updateTableCellStyle: { tableRange: { tableCellLocation: { tableStartLocation: { index: tab }, rowIndex: 0, columnIndex: col }, rowSpan: 1, columnSpan: 1 }, tableCellStyle: { contentAlignment: 'MIDDLE', paddingTop: pad, paddingBottom: pad, paddingLeft: pad, paddingRight: pad, borderTop: borda(cor, w), borderBottom: borda(cor, w), borderLeft: borda(cor, w), borderRight: borda(cor, w) }, fields: 'contentAlignment,paddingTop,paddingBottom,paddingLeft,paddingRight,borderTop,borderBottom,borderLeft,borderRight' } })
+  const txt = (s: number, e: number, st: any) => ({ updateTextStyle: { range: { startIndex: s, endIndex: e }, textStyle: st, fields: Object.keys(st).join(',') } })
+  const pt = (n: number) => ({ magnitude: n, unit: 'PT' })
+  return [
+    { updateParagraphStyle: { range: { startIndex: sIni, endIndex: at + 1 }, paragraphStyle: { spaceBelow: pt(10) }, fields: 'spaceBelow' } },
+    { insertTable: { rows: 1, columns: 3, location: { index: at } } },
+    { insertText: { location: { index: at + 10 }, text: frase } },
+    { insertText: { location: { index: at + 8 }, text: c2 } },
+    { insertText: { location: { index: at + 6 }, text: seta } },
+    { insertText: { location: { index: at + 4 }, text: c0 } },
+    { updateParagraphStyle: { range: { startIndex: p0, endIndex: pf + u16(frase) + 1 }, paragraphStyle: { namedStyleType: 'NORMAL_TEXT', alignment: 'CENTER', indentFirstLine: pt(0), lineSpacing: 115, spaceAbove: pt(0), spaceBelow: pt(0) }, fields: 'namedStyleType,alignment,indentFirstLine,lineSpacing,spaceAbove,spaceBelow' } },
+    { updateParagraphStyle: { range: { startIndex: pf, endIndex: pf + u16(frase) + 1 }, paragraphStyle: { spaceAbove: pt(10), spaceBelow: pt(4) }, fields: 'spaceAbove,spaceBelow' } },
+    txt(p0, pf + u16(frase), { weightedFontFamily: { fontFamily: 'Times New Roman', weight: 400 }, bold: false, italic: false, fontSize: pt(10.5), foregroundColor: { color: { rgbColor: ESC } } }),
+    txt(p0, p0 + u16(t0), { bold: true, fontSize: pt(11), foregroundColor: { color: { rgbColor: VERM } } }),
+    txt(p1, p1 + L1, { fontSize: pt(12), foregroundColor: { color: { rgbColor: { red: 0.3, green: 0.3, blue: 0.3 } } } }),
+    txt(p2, p2 + u16(t2), { bold: true, fontSize: pt(11), foregroundColor: { color: { rgbColor: VERDE } } }),
+    txt(pf, pf + u16(frase), { bold: true, italic: true, fontSize: pt(12) }),
+    celula(1, { red: 1, green: 1, blue: 1 }, 0), celula(0, VERM, 1.5), celula(2, VERDE, 1.5),
+    { updateTableColumnProperties: { tableStartLocation: { index: tab }, columnIndices: [0, 2], tableColumnProperties: { widthType: 'FIXED_WIDTH', width: pt(165) }, fields: 'widthType,width' } },
+    { updateTableColumnProperties: { tableStartLocation: { index: tab }, columnIndices: [1], tableColumnProperties: { widthType: 'FIXED_WIDTH', width: pt(95) }, fields: 'widthType,width' } },
+  ]
 }
