@@ -11,6 +11,7 @@ import LembretesUrgentes from './LembretesUrgentes'
 import ContratosAssinados from './ContratosAssinados'
 import PesquisaPendente from './PesquisaPendente'
 import AvisosFundo from './AvisosFundo'
+import DemosEsis from './DemosEsis'
 import NovaVersao from './NovaVersao'
 
 function FunnelIcon() {
@@ -87,7 +88,7 @@ export default function Layout() {
           ))}
         </nav>
         {DEMO && <div className="demo-banner">Modo demonstração — dados fictícios; alterações valem só nesta sessão. Recarregue para voltar ao início.</div>}
-        <main className="main"><NovaVersao /><AvisosFundo /><LembretesUrgentes /><ContratosAssinados /><PesquisaPendente /><Outlet /></main>
+        <main className="main"><NovaVersao /><AvisosFundo /><LembretesUrgentes /><ContratosAssinados /><DemosEsis /><PesquisaPendente /><Outlet /></main>
       </div>
       <Toasts />
       {editingProfile && <ProfileModal onClose={() => setEditingProfile(false)} />}
