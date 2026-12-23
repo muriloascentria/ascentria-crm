@@ -3,7 +3,7 @@ import AbrirEm from './AbrirEm'
 import Secao from './Secao'
 import { useMobile } from '../lib/useMobile'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { supabase, invokeFn } from '../lib/supabase'
 import { useApp } from '../lib/store'
 import { inWindow, sendWhatsApp, getMedia, MEDIA_TYPES, QUICK_STAGES, SITUATIONAL_STAGES, quickStageLabel, splitParts, pendingFields, fillMeeting, meetingDateLabel, meetingTimeLabel } from '../lib/wa'
 import { fmtDateTime } from '../lib/utils'
@@ -992,11 +992,18 @@ function MeetingFiles({ deal, contato, firstName, modo }) {
   // Baixar PDF: gera o PDF atualizado do relatório num link público (não depende de estar logado no Google)
   // Abre o PDF do relatório numa aba nova, já visível (sem forçar download: na aba dá para ver, baixar e compartilhar).
   // O PDF fica num link público gerado quando o relatório foi criado; sem ele, exporta direto do Google Docs.
-  const baixarPdf = (e) => {
+  // Gera o PDF de novo a cada clique (23/12/2026): assim sai com as mudanças feitas no documento depois que ele foi criado.
+  const baixarPdf = async (e) => {
     e?.preventDefault?.()
-    const url = deal.relatorio_pdf_url || `https://docs.google.com/document/d/${deal.relatorio_doc_id}/export?format=pdf`
-    const aba = window.open(url, '_blank')
-    if (aba) aba.opener = null
+    const reserva = deal.relatorio_pdf_url || `https://docs.google.com/document/d/${deal.relatorio_doc_id}/export?format=pdf`
+    const aba = window.open('', '_blank') // abre já no clique (senão o navegador bloqueia a aba)
+    if (aba) { aba.opener = null; try { aba.document.title = 'Gerando o PDF…'; aba.document.body.innerHTML = '<p style="font-family:sans-serif;padding:24px">Gerando o PDF atualizado do relatório…</p>' } catch { /* ignore */ } }
+    let url = reserva
+    try {
+      const { data } = await invokeFn('relatorio-run', { body: { acao: 'pdf', deal_id: deal.id } })
+      if (data?.ok && data.url) { url = `${data.url}?v=${Date.now()}`; deal.relatorio_pdf_url = data.url }
+    } catch { /* usa o PDF que já existe */ }
+    if (aba) aba.location.href = url
     else window.location.href = url
   }
   const enviarResumo = () => {
