@@ -53,7 +53,7 @@ async function gcal(token: string, path: string) {
   if (!res.ok) throw new Error('Google Agenda: ' + (data?.error?.message || res.status))
   return data
 }
-const norm = (s = '') => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toUpperCase().replace(/\s+/g, ' ')
+const norm = (s = '') => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase().replace(/\s+/g, ' ')
 const tipo = (a: any) => /^video\//.test(a.mimeType || '') ? 'gravacao' : /transcri/i.test(a.title || '') ? 'transcricao' : /anota|notes|gemini/i.test(a.title || '') ? 'anotacoes' : 'arquivo'
 
 /** Anexos do Meet no evento da reunião (evento do CRM ou, se marcado direto na agenda, achado pelo nome do lead). */
@@ -110,7 +110,7 @@ async function linhasPeloDrive(sa: SA, email: string, docId: string): Promise<st
       const tk = await googleToken(sa, email, scope)
       const r = await fetch(`https://www.googleapis.com/drive/v3/files/${docId}/export?mimeType=text/plain&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${tk}` } })
       if (!r.ok) { ultimo = 'Drive: ' + r.status; continue }
-      return (await r.text()).replace(/^﻿/, '').split(/\r?\n/)
+      return (await r.text()).replace(/^\uFEFF/, '').split(/\r?\n/)
         .map((l) => l.replace(/\s*\(\d{2}:\d{2}:\d{2}\)/g, '').replace(/^\s*[*\-•]\s+/, '• ').trimEnd())
         .filter((l) => l.trim())
     } catch (e) { ultimo = (e as Error).message }
@@ -139,7 +139,7 @@ async function lerAnotacoes(sa: SA, email: string, docId: string) {
     }).join('').replace(/\s*\(\d{2}:\d{2}:\d{2}\)/g, '').replace(/[ \t]+\n/g, '\n').trim()
     if (t) linhas.push((p.bullet ? '• ' : '') + t)
   }
-  const sem = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\*/g, '').trim().toLowerCase()
+  const sem = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\*/g, '').trim().toLowerCase()
   const idx = (re: RegExp, from = 0) => linhas.findIndex((l, i) => i >= from && re.test(sem(l)) && l.length < 60)
   const iResumo = idx(/^resumo$|^summary$/)
   const iEtapas = idx(/^proximas etapas|^next steps|^proximos passos/, Math.max(0, iResumo + 1))
