@@ -425,12 +425,15 @@ function openContrato(l) {
       vencimentos: g('venc'), e_entrada: g('e-ent'), e_entrada_forma: document.querySelector('input[name=ef]:checked')?.value, e_parcelas: g('e-np'), e_valor_parcela: g('e-vp'), grupo: $('#c-grupo').value, data: g('data'), imagem: $('#c-img').checked }
     const bt = $('#c-go'); bt.disabled = true; bt.textContent = 'Gerando… (leva alguns segundos)'
     try {
-      const r = await chamarContrato({ action: 'gerar', lead_id: l.id, dados, enviar: $('#c-enviar').checked })
+      const direto = $('#c-enviar').checked
+      await chamarContrato({ action: 'gerar', lead_id: l.id, dados, enviar: false })
       await loadLeads(); render()
       const nl = S.leads.find((x) => x.id === l.id) || l
-      if (!r.enviado && !r.erro_envio) { openEditor(nl); return toast('Contrato gerado. Revise o texto e envie para assinatura.') }
-      openLead(l.id)
-      toast(r.enviado ? 'Contrato gerado e enviado por e-mail para assinatura' : 'Contrato gerado, mas não foi enviado: ' + r.erro_envio, !!r.erro_envio)
+      if (!direto) { openEditor(nl); return toast('Contrato gerado. Revise o texto e envie para assinatura.') }
+      bt.textContent = 'Enviando…'
+      let erro = null; try { await enviarComPdf(nl) } catch (e) { erro = e.message }
+      await loadLeads(); render(); openLead(l.id)
+      toast(erro ? 'Contrato gerado, mas não foi enviado: ' + erro : 'Contrato gerado e enviado por e-mail para assinatura', !!erro)
     } catch (err) { toast(err.message, true); bt.disabled = false; bt.textContent = 'Gerar e revisar' }
   }
 }
@@ -457,13 +460,71 @@ function openEditor(l) {
     const html = '<!DOCTYPE html>' + d.documentElement.outerHTML
     $('#ed-s').disabled = $('#ed-e').disabled = true; (enviar ? $('#ed-e') : $('#ed-s')).textContent = 'Salvando…'
     try {
-      const r = await chamarContrato({ action: 'salvar', lead_id: l.id, html, enviar })
-      await loadLeads(); render(); openLead(l.id)
-      toast(r.enviado ? 'Contrato salvo e enviado por e-mail para assinatura' : r.erro_envio ? 'Salvo, mas não foi enviado: ' + r.erro_envio : 'Alterações salvas', !!r.erro_envio)
+      await chamarContrato({ action: 'salvar', lead_id: l.id, html, enviar: false })
+      await loadLeads(); render()
+      let erro = null
+      if (enviar) { const nl = S.leads.find((x) => x.id === l.id) || l; try { await enviarComPdf(nl) } catch (e) { erro = e.message } await loadLeads(); render() }
+      openLead(l.id)
+      toast(!enviar ? 'Alterações salvas' : erro ? 'Salvo, mas não foi enviado: ' + erro : 'Contrato salvo e enviado por e-mail para assinatura', !!erro)
     } catch (e) { toast(e.message, true); openEditor(l) }
   }
   $('#ed-s').onclick = () => salvar(false)
   $('#ed-e').onclick = () => salvar(true)
+}
+const PDF_LIBS = ['https://cdn.jsdelivr.net/npm/pdfmake@0.2.15/build/pdfmake.min.js', 'https://cdn.jsdelivr.net/npm/pdfmake@0.2.15/build/vfs_fonts.js', 'https://cdn.jsdelivr.net/npm/html-to-pdfmake@3.0.1/browser.js']
+// Monta o PDF do contrato no navegador (pdfmake + html-to-pdfmake) e devolve onde caem as linhas de assinatura
+async function contratoPdf(html) {
+  await carregarPdfLibs()
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const logo = doc.querySelector('.topo img')?.getAttribute('src') || null
+  doc.querySelector('.topo')?.remove()
+  const rod = doc.querySelector('.rodape'); rod?.querySelectorAll('br').forEach((x) => x.replaceWith(' | ')); const rodTxt = rod ? rod.textContent.replace(/\s+/g, ' ').replace(/\s*\|\s*/g, '  |  ').trim() : ''; rod?.remove()
+  doc.querySelectorAll('style,script').forEach((x) => x.remove())
+  const p1 = doc.body.querySelector('p'); if (p1) p1.setAttribute('style', 'text-align:center')
+  const ass = [...doc.querySelectorAll('p.ass')]
+  ass.forEach((p, i) => {
+    p.setAttribute('data-pdfmake', JSON.stringify({ id: i === 0 ? 'sig_aluno' : 'sig_clinica', margin: [0, 26, 0, 0] }))
+    const box = doc.createElement('div'); box.setAttribute('data-pdfmake', JSON.stringify({ unbreakable: true }))
+    const sibs = [p.nextElementSibling, p.nextElementSibling?.nextElementSibling].filter((x) => x && x.tagName === 'P' && !x.classList.contains('ass'))
+    p.before(box); box.append(p, ...sibs)
+  })
+  const content = htmlToPdfmake(doc.body.innerHTML, {
+    window,
+    defaultStyles: { p: { margin: [0, 0, 0, 4], alignment: 'justify' }, th: { bold: false, fillColor: null }, td: { bold: false }, table: { margin: [0, 4, 0, 10] }, strong: { bold: true } },
+    tableAutoSize: true,
+  })
+  const pos = {}
+  const dd = {
+    pageSize: 'A4', pageMargins: [56, 72, 56, 56], content,
+    defaultStyle: { fontSize: 10, lineHeight: 1.2, color: '#111111' },
+    header: (pg) => (pg === 1 && logo ? { columns: [{ image: logo, width: 105 }, { canvas: [{ type: 'rect', x: 30, y: 6, w: 340, h: 6, r: 2, color: '#b9cf6b' }] }], margin: [56, 18, 56, 0] } : null),
+    footer: (pg, tot) => ({ stack: [{ text: rodTxt, fontSize: 7, color: '#666666', alignment: 'center' }, { text: `Página ${pg} de ${tot}`, fontSize: 7, color: '#999999', alignment: 'center', margin: [0, 2, 0, 0] }], margin: [56, 14, 56, 0] }),
+    pageBreakBefore: (node) => { if (node.id && node.id.startsWith('sig_') && node.startPosition) pos[node.id] = { ...node.startPosition }; return false },
+  }
+  const pdf = pdfMake.createPdf(dd)
+  const b64 = await new Promise((res) => pdf.getBase64(res))
+  // posições em % da página (A4 = 595,28 x 841,89 pt), com a assinatura logo acima da linha
+  const W = 595.28, H = 841.89, sig = {}
+  for (const k of ['sig_aluno', 'sig_clinica']) {
+    const p = pos[k]; if (!p) continue
+    sig[k] = { z: p.pageNumber, x: +(p.left / W * 100).toFixed(2), y: +Math.max(0, (p.top + 26) / H * 100 - 5.2).toFixed(2), linhaY: +((p.top + 26) / H * 100).toFixed(2) }
+  }
+  return { b64, sig }
+}
+let _pdfLibs
+function carregarPdfLibs() {
+  if (window.pdfMake && window.htmlToPdfmake) return Promise.resolve()
+  const js = (u) => new Promise((ok, err) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => err(new Error('Não consegui carregar o gerador de PDF. Verifique a internet e tente de novo.')); document.head.appendChild(s) })
+  return (_pdfLibs ||= js(PDF_LIBS[0]).then(() => Promise.all([js(PDF_LIBS[1]), js(PDF_LIBS[2])])))
+}
+
+/* envia para assinatura: monta o PDF aqui (com as assinaturas nas linhas de CONTRATANTE e CONTRATADA) e manda para a Autentique */
+async function enviarComPdf(l) {
+  const { data, error } = await sb.storage.from('contratos').download(l.contrato_doc_id)
+  if (error || !data) throw new Error('Não consegui abrir o contrato para enviar.')
+  const { b64, sig } = await contratoPdf(await data.text())
+  if (!sig.sig_aluno || !sig.sig_clinica) throw new Error('Não encontrei as duas linhas de assinatura no contrato. Confira se o texto ainda tem as linhas de CONTRATANTE e CONTRATADA.')
+  return chamarContrato({ action: 'enviar', lead_id: l.id, pdf_b64: b64, sig })
 }
 function openLead(id) {
   const l = S.leads.find((x) => x.id === id); if (!l) return
@@ -547,7 +608,10 @@ document.addEventListener('click', (e) => {
     return
   }
   if (a === 'ctr-editar') return openEditor(l)
-  if (a === 'ctr-enviar') return confirmBox(`Enviar o contrato de ${l.name} para assinatura? A Autentique manda o e-mail para ${l.contrato?.email || 'o(a) aluno(a)'} e para a clínica.`, () => acaoContrato(l, { action: 'enviar' }, 'Contrato enviado por e-mail para assinatura'))
+  if (a === 'ctr-enviar') return confirmBox(`Enviar o contrato de ${l.name} para assinatura? A Autentique manda o e-mail para ${l.contrato?.email || 'o(a) aluno(a)'} e para a clínica.`, async () => {
+    toast('Preparando o PDF e enviando…')
+    try { await enviarComPdf(l); await loadLeads(); render(); openLead(l.id); toast('Contrato enviado por e-mail para assinatura') } catch (e) { toast(e.message, true) }
+  })
   if (a === 'ctr-status') { el.disabled = true; return acaoContrato(l, { action: 'status' }, 'Assinaturas atualizadas') }
   if (a === 'ctr-assinado') return confirmBox(`Marcar o contrato de ${l.name} como assinado? O card vai para "Matriculado".`, () => acaoContrato(l, { action: 'assinado' }, 'Contrato marcado como assinado'))
   if (a === 'ctr-desfazer') return acaoContrato(l, { action: 'assinado', desfazer: true }, 'Desfeito')
