@@ -469,7 +469,9 @@ function openLead(id) {
   const l = S.leads.find((x) => x.id === id); if (!l) return
   const p = pipe(l.pipe), due = isDue(l), d = msgDay(l), text = d ? fill(p.msgs[d - 1], l) : ''
   modal(`${head(esc(l.name))}<div class="modal-body">
-    <div class="row"><span class="chip" style="--c:${p.color}">${esc(p.full)}</span><span class="chip" style="--c:${stage(l.stage).color}">${stage(l.stage).name}</span><span class="small muted">${esc(l.phone)}</span></div>
+    <div class="grid2"><div class="field"><label for="l-nm">Nome</label><input class="input" id="l-nm" data-act="ename" data-id="${l.id}" value="${esc(l.name)}" placeholder="Nome completo"></div>
+      <div class="field"><label for="l-ph">WhatsApp</label><input class="input" id="l-ph" data-act="ephone" data-id="${l.id}" value="${esc(l.phone)}" inputmode="tel"></div></div>
+    <div class="row"><span class="chip" style="--c:${p.color}">${esc(p.full)}</span><span class="chip" style="--c:${stage(l.stage).color}">${stage(l.stage).name}</span></div>
     ${due ? `<div class="field"><label for="l-m">Mensagem do Dia ${d}</label><textarea class="textarea msg" id="l-m">${esc(text)}</textarea></div>
       <p class="small muted" style="margin:-6px 0 0">Uma linha só com <b>---</b> separa a mensagem em envios diferentes.</p><div class="row" id="l-wa"></div><div class="row"><button class="btn" data-act="sent" data-id="${l.id}">Já enviei</button></div>`
       : stage(l.stage).role === 'day' ? `<p class="small muted" style="margin:0">Mensagem do Dia ${d} enviada. O cartão passa sozinho para ${l.stage === 'd5' ? 'Perdido cadência' : 'o Dia ' + (d + 1)} ${nextIn(l)}.</p>` : ''}
@@ -517,7 +519,7 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]'); if (!el) return
   const a = el.dataset.act, id = el.dataset.id, l = S.leads.find((x) => x.id === id)
   if (a === 'ov' && e.target !== el) return
-  if (['who', 'q', 'stage', 'notes', 'consult', 'lostr', 'origin'].includes(a)) return
+  if (['who', 'q', 'stage', 'notes', 'consult', 'lostr', 'origin', 'ename', 'ephone'].includes(a)) return
   if (a === 'ov' || a === 'close') return closeModal()
   if (a === 'new') return openNew()
   if (a === 'open') return openLead(id)
@@ -559,6 +561,12 @@ document.addEventListener('change', (e) => {
   if (a === 'lostr') { S.leads.find((x) => x.id === el.dataset.id).lost_reason = el.value; save(); render(); return }
   if (a === 'origin') { S.leads.find((x) => x.id === el.dataset.id).origin = el.value; save(); render(); return }
   if (a === 'notes') { S.leads.find((x) => x.id === el.dataset.id).notes = el.value; save() }
+  if (a === 'ename' || a === 'ephone') {
+    const ld = S.leads.find((x) => x.id === el.dataset.id), v = el.value.trim()
+    if (a === 'ename') { if (!v) { el.value = ld.name; return toast('O nome não pode ficar vazio.', true) } ld.name = v; const h = el.closest('.modal')?.querySelector('.modal-head h2, .modal-head h3'); if (h) h.textContent = v }
+    else ld.phone = v
+    save(); render(); toast('Salvo')
+  }
 })
 document.addEventListener('input', (e) => { if (e.target.dataset.act === 'q') { ui.q = e.target.value; render() } })
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal() })
