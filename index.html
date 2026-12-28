@@ -152,6 +152,7 @@ h1,h2,h3{margin:0;font-family:var(--head);font-weight:700;color:var(--text)}h1{f
 
 .ctr{border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:var(--surface-2)}
 .sigs{margin:0 0 10px;padding-left:4px;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.tag.sig{background:#e3f1d8;color:#2f6b1f;font-weight:600}
 .esp{border:1px dashed var(--border);border-radius:10px;padding:10px 12px;margin:-4px 0 12px}
 .opts{display:flex;flex-direction:column;gap:6px}
 .opt{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;min-height:32px}
@@ -326,7 +327,7 @@ function viewFunil() {
   <div class="pills" ${PIPES.length < 2 ? 'hidden' : ''}>${PIPES.map((x) => `<button class="${x.id === p.id ? 'active' : ''}" data-act="pipe" data-id="${x.id}">${esc(x.full)}</button>`).join('')}</div>
   <div class="col-chips">${STG.map((s) => `<button class="col-chip ${s.id === ui.col ? 'on' : ''}" style="--c:${s.color}" data-act="col" data-id="${s.id}">${s.name} <span style="opacity:.7">${inCol(s).length}</span></button>`).join('')}</div>
   <div class="kanban" id="kanban">${STG.map((s) => { const ls = inCol(s); return `<section class="col" data-stage="${s.id}" data-on="${s.id === ui.col ? 1 : 0}" style="--c:${s.color}"><div class="col-head"><span>${s.name}</span><span class="muted">${ls.length}</span></div>
-    <div class="col-body">${ls.map((l) => `<button type="button" class="deal ${isDue(l) ? 'due' : ''}" draggable="true" data-act="open" data-id="${l.id}"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.phone)}${l.origin ? ` · ${esc(l.origin)}` : ''}</div>${isDue(l) ? `<span class="tag">Enviar mensagem do dia ${msgDay(l)}${isDue(l) ? `<span class="tag-x" role="button" tabindex="0" title="Já enviei: apagar a tag" aria-label="Apagar a tag" data-act="untag" data-id="${l.id}">×</span>` : ''}</span>` : ''}${stage(l.stage).role === 'day' ? `<div class="s">Passa para ${l.stage === 'd5' ? 'Perdido cadência' : 'o Dia ' + (stage(l.stage).day + 1)} ${nextIn(l)}</div>` : ''}${noCad(l.pipe) && l.consult && (l.stage === 'a-ag' || l.stage === 'a-hoje') ? `<span class="tag ok">Consulta: ${l.consult === today() ? 'hoje' : fmtDay(l.consult)}</span>` : ''}${l.contrato_status ? `<span class="tag ok">${ctrTag(l)}</span>` : ''}${noCad(l.pipe) && l.stage === 'a-lost' && l.lost_reason ? `<span class="tag ok">${esc(l.lost_reason)}</span>` : ''}</button>`).join('')}</div></section>` }).join('')}</div>`
+    <div class="col-body">${ls.map((l) => `<button type="button" class="deal ${isDue(l) ? 'due' : ''}" draggable="true" data-act="open" data-id="${l.id}"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.phone)}${l.origin ? ` · ${esc(l.origin)}` : ''}</div>${isDue(l) ? `<span class="tag">Enviar mensagem do dia ${msgDay(l)}${isDue(l) ? `<span class="tag-x" role="button" tabindex="0" title="Já enviei: apagar a tag" aria-label="Apagar a tag" data-act="untag" data-id="${l.id}">×</span>` : ''}</span>` : ''}${stage(l.stage).role === 'day' ? `<div class="s">Passa para ${l.stage === 'd5' ? 'Perdido cadência' : 'o Dia ' + (stage(l.stage).day + 1)} ${nextIn(l)}</div>` : ''}${noCad(l.pipe) && l.consult && (l.stage === 'a-ag' || l.stage === 'a-hoje') ? `<span class="tag ok">Consulta: ${l.consult === today() ? 'hoje' : fmtDay(l.consult)}</span>` : ''}${l.contrato_status ? `<span class="tag ok${(l.contrato_assinaturas || []).some((x) => x.assinado_em && x.email !== CLINICA_EMAIL) ? ' sig' : ''}">${ctrTag(l)}</span>` : ''}${noCad(l.pipe) && l.stage === 'a-lost' && l.lost_reason ? `<span class="tag ok">${esc(l.lost_reason)}</span>` : ''}</button>`).join('')}</div></section>` }).join('')}</div>`
 }
 
 /* ------------------------------------------------ janelas */
@@ -363,8 +364,10 @@ function contratoBox(l) {
 function ctrTag(l) {
   const sg = l.contrato_assinaturas || [], n = sg.filter((a) => a.assinado_em).length
   if (l.contrato_status !== 'enviado' || !sg.length || !n) return CST[l.contrato_status]?.[0] || 'Contrato'
-  const falta = sg.filter((a) => !a.assinado_em).map((a) => a.email === CLINICA_EMAIL ? 'a clínica' : 'o(a) aluno(a)')
-  return `Contrato: ${n} de ${sg.length} assinaturas · falta ${falta.join(' e ')}`
+  const aluno = sg.find((a) => a.email !== CLINICA_EMAIL), clin = sg.find((a) => a.email === CLINICA_EMAIL)
+  if (aluno?.assinado_em && !clin?.assinado_em) return '✅ Aluno(a) assinou · falta a clínica'
+  if (clin?.assinado_em && !aluno?.assinado_em) return 'Clínica assinou · falta o(a) aluno(a)'
+  return `Contrato: ${n} de ${sg.length} assinaturas`
 }
 const CLINICA_EMAIL = 'contato@rosangelaschwarz.com'
 async function chamarContrato(body) {
